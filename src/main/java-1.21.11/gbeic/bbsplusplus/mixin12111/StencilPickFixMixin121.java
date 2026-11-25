@@ -5,6 +5,7 @@ import com.mojang.blaze3d.textures.GpuTexture;
 import gbeic.bbsplusplus.BBSPlusPlusMod;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
+import mchorse.bbs_mod.graphics.PixelPackState;
 import mchorse.bbs_mod.ui.utils.StencilFormFramebuffer;
 import net.minecraft.client.texture.GlTexture;
 import org.joml.Matrix4f;
@@ -21,29 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.nio.FloatBuffer;
 
 /**
- * 1.21.11 面板预览里「普通左键点模型选不中骨骼」的修复。
- *
- * <h2>本 mixin 做的三件事</h2>
- * <ol>
- *   <li>{@code apply()} 前禁用 scissor、结束后恢复 —— 补回 1.20.1 picking pass 里的
- *       {@code _disableScissorTest()}。1.21.11 的 {@code GlCommandEncoder.createRenderPass}
- *       只在「需要清屏」的分支里临时关 scissor，而 picker 传的是 {@code empty()}，
- *       于是 UI 阶段的 scissor 会把整个 picker 几何裁掉。</li>
- *   <li>{@code apply()} 后把 {@code ModelPreviewRenderer.PROJECTION} 装成 picker 的投影覆盖，
- *       {@code unbind()} 后清掉。</li>
- *   <li>{@code pick()} 什么都没选中（{@code index == 0}）时，用 {@code glGetTextureSubImage}
- *       直接从 stencil 纹理读回窗口重新解码，作为 FBO 读回失败的兜底。</li>
- * </ol>
- *
- * <h2>两条必须守住的不变量</h2>
- * <ul>
- *   <li><b>不要动 draw/read buffer</b>：这里曾用 {@code glDrawBuffer(GL_NONE)} 读深度，
- *       读完只把 FBO 绑回 0 而没恢复 draw buffer，导致默认帧缓冲此后丢弃一切绘制
- *       （界面在、世界没了）。</li>
- *   <li><b>读回坐标必须按纹理真实尺寸裁剪</b>：{@code gpuWidth/gpuHeight} 是逻辑尺寸，
- *       自定义尺寸或窗口缩放期间可能大于真实纹理，直接用会触发
- *       {@code GL_INVALID_VALUE: The y values exceeds ...} 刷屏。</li>
- * </ul>
+ * Keeps the picker aligned with the editor viewport and retries empty reads from the stencil texture.
  */
 @Mixin(value = StencilFormFramebuffer.class, remap = false)
 public abstract class StencilPickFixMixin121
@@ -73,9 +52,6 @@ public abstract class StencilPickFixMixin121
     @Unique
     private static final ThreadLocal<Boolean> bbspp$savedScissor = new ThreadLocal<>();
 
-    /**
-     * 补回 1.20.1 picking pass 里的 {@code _disableScissorTest()}。
-     */
     @Inject(method = "apply()V", at = @At("HEAD"), remap = false, require = 0)
     private void bbspp$disableScissor(CallbackInfo ci)
     {
@@ -123,12 +99,6 @@ public abstract class StencilPickFixMixin121
         }
     }
 
-    /**
-     * FBO 读回一个 ID 都没有时，直接从纹理读回窗口重新解码。
-     *
-     * <p>只在 {@code index == 0}（确实没选中）时跑，选中了就不做任何读回 —— 正常游玩下
-     * 这个兜底几乎不会执行。</p>
-     */
     @Inject(method = "pick(IIII)V", at = @At("RETURN"), remap = false, require = 0)
     private void bbspp$fallbackPick(int x, int y, int radius, int handleMax, CallbackInfo ci)
     {
@@ -143,13 +113,6 @@ public abstract class StencilPickFixMixin121
         }
     }
 
-    /**
-     * 直接从 GPU 纹理对象读回拾取区域（不绑定任何 FBO），解码出中心 id / 最近的 gizmo handle id，
-     * 与原 {@code pick(IIII)} 的解码规则一致。成功时写回 {@link #index}。
-     *
-     * <p><b>坐标必须按纹理真实尺寸裁剪</b>：{@code gpuWidth/gpuHeight} 是逻辑尺寸，
-     * 自定义尺寸/窗口缩放期间可能大于真实纹理，直接用会把读回区域推出纹理边界。</p>
-     */
     @Unique
     private void bbspp$readTextureDirect(GlTexture texture, int x, int y, int radius, int handleMax)
     {
@@ -163,7 +126,7 @@ public abstract class StencilPickFixMixin121
 
         try
         {
-            /* 逻辑坐标 → 纹理坐标：两者通常相等，尺寸切换的那一两帧才会不同。 */
+            // Window resizing can temporarily leave logical and texture sizes out of sync.
             long cx = x;
             long cy = y;
 
@@ -200,10 +163,11 @@ public abstract class StencilPickFixMixin121
             FloatBuffer fb = bbspp$directBuffer;
             fb.clear();
 
-            GL45.glGetTextureSubImage(texture.getGlId(), 0, x0, y0, 0, w, h, 1, GL11.GL_RGBA, GL11.GL_FLOAT, fb);
-
-            /* 读回失败时把错误码吞掉，避免它混进 MC 的 GL 调试回调里变成噪声。 */
-            GL11.glGetError();
+            // Other texture downloads can leave a row stride larger than this read window.
+            try (PixelPackState ignored = PixelPackState.push())
+            {
+                GL45.glGetTextureSubImage(texture.getGlId(), 0, x0, y0, 0, w, h, 1, GL11.GL_RGBA, GL11.GL_FLOAT, fb);
+            }
 
             int centerId = 0;
             int nearestHandle = 0;

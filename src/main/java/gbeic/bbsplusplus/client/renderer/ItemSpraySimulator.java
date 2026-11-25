@@ -2,17 +2,13 @@ package gbeic.bbsplusplus.client.renderer;
 
 import gbeic.bbsplusplus.client.debug.ItemSprayDebug;
 import gbeic.bbsplusplus.forms.ItemSprayForm;
-import gbeic.bbsplusplus.mixin.GameRendererAccessor;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
-import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.Camera;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.RotationAxis;
 import net.minecraft.world.World;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -241,7 +237,7 @@ class ItemSpraySimulator
                 return stableMatrix;
             }
 
-            return this.getWorldModelMatrix(context);
+            return ItemSprayCameraAdapter.getCameraRelativeModelMatrix(context);
         }
 
         return this.getPreviewTransform(context);
@@ -320,82 +316,6 @@ class ItemSpraySimulator
             && context.type != FormRenderType.PREVIEW
             && !context.modelRenderer
             && !context.ui;
-    }
-
-    private Matrix4f getWorldModelMatrix(FormRenderingContext context)
-    {
-        Matrix4f modelMatrix = this.getWorldViewInverseMatrix(context);
-
-        modelMatrix.mul(context.stack.peek().getPositionMatrix());
-
-        return modelMatrix;
-    }
-
-    /**
-     * 反推当前世界渲染栈对应的视图逆矩阵，把模型空间坐标还原到世界空间。
-     * Iris 开启光影且开启视野摇晃时，需要剥掉转移到 model-view 矩阵上的摇晃。
-     */
-    Matrix4f getWorldViewInverseMatrix(FormRenderingContext context)
-    {
-        Camera camera = MinecraftClient.getInstance().gameRenderer.getCamera();
-
-        if (camera == null)
-        {
-            return ItemSprayCameraAdapter.fallbackInverseViewRotation();
-        }
-
-        Matrix4f matrix = createCleanWorldViewMatrix(camera);
-
-        if (this.shouldStripIrisViewBobbing())
-        {
-            /* Iris 为了兼容光影包，会把视野摇晃从投影矩阵转移到世界渲染的 model-view 矩阵。
-             * BBS 在这个矩阵上继续渲染模型方块，因此这里反推世界坐标时必须把同一份 bobView 剥掉。 */
-            Matrix4f bobbing = this.createViewBobbingMatrix(context.getTransition());
-
-            bobbing.mul(matrix);
-            matrix = bobbing;
-        }
-
-        matrix.invert();
-
-        return matrix;
-    }
-
-    private static Matrix4f createCleanWorldViewMatrix(Camera camera)
-    {
-        Matrix4f matrix = new Matrix4f();
-
-        matrix.rotate(RotationAxis.POSITIVE_X.rotationDegrees(camera.getPitch()));
-        matrix.rotate(RotationAxis.POSITIVE_Y.rotationDegrees(camera.getYaw() + 180F));
-
-        return matrix;
-    }
-
-    private boolean shouldStripIrisViewBobbing()
-    {
-        MinecraftClient client = MinecraftClient.getInstance();
-
-        return BBSRendering.isIrisShadersEnabled()
-            && client != null
-            && client.options != null
-            && Boolean.TRUE.equals(client.options.getBobView().getValue());
-    }
-
-    private Matrix4f createViewBobbingMatrix(float tickDelta)
-    {
-        MatrixStack stack = new MatrixStack();
-        MinecraftClient client = MinecraftClient.getInstance();
-
-        try
-        {
-            ((GameRendererAccessor) client.gameRenderer).bbspp$invokeBobView(stack, tickDelta);
-        }
-        catch (Throwable ignored)
-        {
-            return new Matrix4f();
-        }
-
-        return new Matrix4f(stack.peek().getPositionMatrix());
     }
 
     /**

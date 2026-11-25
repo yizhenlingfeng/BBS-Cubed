@@ -2,7 +2,7 @@
 
 > An enhancement plugin for [BBSFS](https://github.com/Wemppy4/bbs-fs)
 >
-> **Build status**: 1.20.1 is the primary release target, with one JAR for 1.20.1–1.20.4. The experimental 1.21.11 build uses Java 21. Model Morph ships on 1.20.x, and AAA Particles is unavailable on 1.21.11. See the [build and compatibility notes](docs/BUILD_COMPATIBILITY.md).
+> **Build status**: 1.20.1 is the primary release target, with one JAR for 1.20.1–1.20.4. The experimental 1.21.11 build uses Java 21. Model Morph ships on 1.20.x, and AAA Particles is unavailable on 1.21.11. See the [build and compatibility notes](docs/BUILD_COMPATIBILITY.md) and the [1.21.11 compatibility plan](docs/1.21.11-适配与代码优化计划-3.6.9.md).
 
 **[English]** | [简体中文](README.md)
 
@@ -86,7 +86,8 @@ When "New movie library interface" is enabled, the movie panel home is replaced 
   <img src="docs/img.png" width="1000">
 </div>
 
-- Adds an item spray disguise with multiple emitter shapes and adjustable parameters: item, count, frequency, lifetime, range, radius, speed, speed spread, position spread, gravity, collision, gravity speed, realtime mode, simulation time, random seed, always face camera, item pitch/yaw/roll, X/Y/Z rotation speed, random rotation speed, scale, scale spread, guide lines, color, emitter shape
+- The item spray form supports cone, plane and sphere emitters, with controls for the item, count, frequency, lifetime, range, speed, spread, orientation, rotation, scale and colour. Gravity, collisions, camera-facing items and emitter guides are optional.
+- On 1.21.11, item spray remains visible after closing the model block editor. Realtime mode emits from the emitter's world position. Deterministic mode reproduces the spray at the same seed and simulation time.
 
 ### Particle Plus
 
@@ -178,7 +179,7 @@ When "New movie library interface" is enabled, the movie panel home is replaced 
 
 > All features of the original `bbs_snow` plugin have been merged into BBS Cubed. The mod ID is unified as `bbsplusplus` with resource namespace `bbspp`. After installing this mod, bbs_snow need not be installed separately.
 
-- **Fluid simulation**: fluid disguise with fluid physics simulation rendering
+- **Fluid simulation** supports water drops, full oceans and procedural oceans. On 1.21.11, ocean textures cover the full surface continuously and keep the same scale when subdivisions change.
 - **Particle Plus**: enhanced particles — morph, collision appearance and tinting, favorites browser, additional render textures, Additive materials
 - **PBR texture tiering**: per-bone/per-group PBR overrides (smoothness, metalness, porosity, emission, normal intensity)
 - **Bone textures**: independent texture assignment per bone
@@ -286,7 +287,9 @@ The enhancements use Mixin to reach upstream private members. To keep this maint
 * **Multi-version de-duplication**: implementations that were identical on 1.20.1 and 1.21.11 now live in the shared source set, and the version directories keep only the API differences. Five groups were merged — item spray simulation and global rendering, the category home layout, particle morph and collision appearance, and the automatic spectator-mode restore state — removing one duplicate copy on each side, while camera matrices, render-event registration, the icon matrix and `GameMode` access stay behind as small version-side adapters. The remaining 24 version file groups were classified item by item as shareable (8), partially shareable (10) and must-stay-separate (6); the result is recorded without forcing a merge of implementations whose render pipelines differ
 * **Fixed random fluid disguise jitter**: selecting this mod's fluid form in a player disguise or a film replay made the water surface jitter violently for a while and then settle, and editing again brought it back. The injected force had no per-step ceiling while the diffusion/dissipation step only advanced on render frames throttled by wall-clock time, so during replay or editing the injected energy outran dissipation and the amplitude grew without bound until a rebuild reset it. The simulation now advances at a fixed step from the client tick with a per-cell amplitude clamp, decoupling force injection from frame rate; the fluid's physics interaction and appearance settings are unchanged
 * **Build and initialization**: `build12111` runs the shared tests. The Model Morph tests run on 1.20.x. Optional registrations check their dependencies, and the 1.21.11 Mixin self-check reads the packaged configuration.
-* **Fixed model picking on 1.21.11**: left-clicking a limb in the form editor selects its bone again. The picker uses the vertex format and shader required by the current render pipeline and respects texture transparency.
+* **Fixed model picking on 1.21.11.** A normal left-click selects visible bones in the form editor, respecting texture transparency. Pick readback now restores the pixel transfer state to prevent buffer-size errors.
+* **Fixed item spray on 1.21.11.** Realtime spray continues from the emitter's world position in the intended direction after the model block editor closes. Deterministic spray remains reproducible at the same seed and simulation time.
+* **Fixed fluid previews on 1.21.11.** Full and procedural oceans use continuous texture coordinates to remove stripes from per-cell tiling. Preview lighting follows the model transform, and the picking pass skips the extra fluid colour draw.
 * **Fixed Iris texture cleanup on 1.21.11**: PBR texture cleanup now tolerates cache changes triggered during client shutdown or resource reloads.
 * **Fixed spectator-mode recovery for saves with the same name**: new single-player recovery records match the save folder, so opening another save with the same display name leaves the record intact. Existing records can still be read.
 

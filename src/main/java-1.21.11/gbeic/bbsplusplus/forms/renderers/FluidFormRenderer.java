@@ -1,9 +1,20 @@
 package gbeic.bbsplusplus.forms.renderers;
 
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.DepthTestFunction;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import gbeic.bbsplusplus.client.grade.FluidGradeHook;
+import gbeic.bbsplusplus.client.grade.GradeParams;
+import gbeic.bbsplusplus.client.grade.ModelGradeResolver;
+import gbeic.bbsplusplus.forms.FluidForm;
+import gbeic.bbsplusplus.mixin.client.accessor.FilmsAccessor;
+import gbeic.bbsplusplus.simulation.FluidController;
+import gbeic.bbsplusplus.simulation.FluidSimulation;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
-import gbeic.bbsplusplus.mixin.client.accessor.FilmsAccessor;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.FilmMatrices;
 import mchorse.bbs_mod.forms.FormUtilsClient;
@@ -11,16 +22,11 @@ import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.forms.ITickable;
 import mchorse.bbs_mod.forms.entities.IEntity;
-import gbeic.bbsplusplus.client.grade.FluidGradeHook;
-import gbeic.bbsplusplus.client.grade.GradeParams;
-import gbeic.bbsplusplus.client.grade.ModelGradeResolver;
-import gbeic.bbsplusplus.forms.FluidForm;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.graphics.texture.TextureManager;
 import mchorse.bbs_mod.resources.Link;
-import gbeic.bbsplusplus.simulation.FluidController;
-import gbeic.bbsplusplus.simulation.FluidSimulation;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
@@ -29,17 +35,16 @@ import mchorse.bbs_mod.utils.colors.Colors;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.render.*;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BuiltBuffer;
+import net.minecraft.client.render.LightmapTextureManager;
+import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderSetup;
+import net.minecraft.client.render.Tessellator;
+import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.Identifier;
-
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.DepthTestFunction;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.systems.RenderSystem;
-
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -50,26 +55,10 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
 {
     private static final Link WHITE_TEXTURE = Link.bbs("textures/block/white.png");
 
-    /* ----------------------------------------------------------------------------------------
-     * 1.21.11 render: RenderSystem.setShader + BufferRenderer.drawWithGlobalProgram were removed.
-     * Immediate-mode geometry is now built into a BufferBuilder, finished into a BuiltBuffer and
-     * submitted through a RenderLayer carrying a RenderPipeline.
-     *
-     * 关键：不要自己手搓 RenderPipeline。BBS 2.7 已经把“模型着色器 + 采样器 + Lighting UBO”
-     * 封装进 BBSShaders，getBoundModelLayer() 返回使用“当前已 bind 的纹理”的那一层，
-     * 因此沿用 1.20.x 的 bindTexture 流程即可；手搓 pipeline 会因为 Sampler0 未绑定、
-     * Lighting UBO 为 0 而把模型画成全黑（光照点乘后颜色被清零）。
-     * ---------------------------------------------------------------------------------------- */
-    private static RenderLayer getFluidLayer()
-    {
-        return BBSShaders.getBoundModelLayer();
-    }
-
-    /* Debug lines pipeline: simple POSITION_COLOR / LINES, no depth test */
     private static final RenderPipeline DEBUG_LINES_PIPELINE = RenderPipelines.register(
         RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
             .withLocation(Identifier.of(BBSMod.MOD_ID, "pipeline/fluid_debug_lines"))
-            .withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.LINES)
+            .withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.DEBUG_LINES)
             .withBlend(BlendFunction.TRANSLUCENT)
             .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
             .withCull(false)
@@ -89,19 +78,8 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         return debugLinesLayer;
     }
 
-    /** Finish a buffer and submit it through the given layer (no-op on an empty buffer). */
-    private static void flush(BufferBuilder builder, RenderLayer layer)
-    {
-        BuiltBuffer built = builder.endNullable();
-
-        if (built != null)
-        {
-            layer.draw(built);
-        }
-    }
-
     private FluidSimulation simulation;
-    private FluidController controller = new FluidController();
+    private final FluidController controller = new FluidController();
     private long lastTick = System.currentTimeMillis();
 
     public FluidFormRenderer(FluidForm form)
@@ -113,8 +91,6 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
     @Override
     protected void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
-        /* 1.21.11: UI 3D preview goes through the special GUI element FBO pass, same as
-         * mob/model forms — a direct immediate draw can't composite in the two-phase GUI. */
         this.submitUIPreview(context, x1, y1, x2, y2);
     }
 
@@ -126,18 +102,15 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
 
         stack.push();
         MatrixStackUtils.multiply(stack, uiMatrix);
-        stack.translate(0F, 0.5F, 0F); /* Center it a bit */
+        stack.translate(0F, 0.5F, 0F);
         stack.scale(scale, scale, scale);
 
-        /* Shading fix for UI */
+        // Counter the preview's scale and flipped Y axis before transforming normals.
         Vector3f normalScale = new Vector3f();
         stack.peek().getNormalMatrix().getScale(normalScale);
         stack.peek().getNormalMatrix().scale(1F / normalScale.x, -1F / normalScale.y, 1F / normalScale.z);
 
-        this.renderFluid(stack,
-            OverlayTexture.DEFAULT_UV, LightmapTextureManager.MAX_LIGHT_COORDINATE, Colors.WHITE,
-            transition
-        );
+        this.renderFluid(stack, OverlayTexture.DEFAULT_UV, LightmapTextureManager.MAX_LIGHT_COORDINATE, Colors.WHITE);
 
         stack.pop();
     }
@@ -145,8 +118,14 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
     @Override
     protected void render3D(FormRenderingContext context)
     {
-        this.renderFluid(context.stack, context.overlay, context.light, context.color, context.getTransition());
-        
+        // The fluid mesh has no stencil IDs. Drawing it during picking writes into the color preview again.
+        if (context.isPicking())
+        {
+            return;
+        }
+
+        this.renderFluid(context.stack, context.overlay, context.light, context.color);
+
         if (this.controller.debugEnabled && !this.controller.lastDebugSamples.isEmpty())
         {
             this.renderDebug(context);
@@ -155,7 +134,7 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
 
     private void renderDebug(FormRenderingContext context)
     {
-        BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.LINES, VertexFormats.POSITION_COLOR);
+        BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.DEBUG_LINES, VertexFormats.POSITION_COLOR);
 
         MatrixStack stack = context.stack;
 
@@ -166,7 +145,6 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
             stack.push();
             stack.translate(sample.localPos.x, sample.localPos.y, sample.localPos.z);
 
-            /* Draw sphere (simplified as 3 circles) */
             float r = (float) sample.radius;
             int segments = 12;
 
@@ -182,15 +160,12 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
                 float c2 = (float) Math.cos(a2) * r;
                 float s2 = (float) Math.sin(a2) * r;
 
-                /* XY circle */
                 builder.vertex(matrix, c1, s1, 0).color(1f, 0f, 0f, 1f);
                 builder.vertex(matrix, c2, s2, 0).color(1f, 0f, 0f, 1f);
 
-                /* XZ circle */
                 builder.vertex(matrix, c1, 0, s1).color(1f, 0f, 0f, 1f);
                 builder.vertex(matrix, c2, 0, s2).color(1f, 0f, 0f, 1f);
 
-                /* YZ circle */
                 builder.vertex(matrix, 0, c1, s1).color(1f, 0f, 0f, 1f);
                 builder.vertex(matrix, 0, c2, s2).color(1f, 0f, 0f, 1f);
             }
@@ -198,31 +173,26 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
             stack.pop();
         }
 
-        flush(builder, getDebugLinesLayer());
+        BuiltBuffer buffer = builder.endNullable();
+
+        if (buffer != null)
+        {
+            getDebugLinesLayer().draw(buffer);
+        }
     }
 
-    private void renderFluid(MatrixStack matrices, int overlay, int light, int overlayColor, float transition)
+    private void renderFluid(MatrixStack matrices, int overlay, int light, int overlayColor)
     {
-        Link t = this.form.texture.get();
-        Texture texture = null;
+        TextureManager textures = BBSModClient.getTextures();
+        Link link = this.form.texture.get();
+        Texture texture = link == null ? null : textures.getTexture(link);
 
-        if (t != null)
+        if (texture == null)
         {
-            texture = BBSModClient.getTextures().getTexture(t);
+            texture = textures.getTexture(WHITE_TEXTURE);
         }
 
-        if (texture != null)
-        {
-            BBSModClient.getTextures().bindTexture(texture);
-        }
-        else
-        {
-            BBSModClient.getTextures().bindTexture(WHITE_TEXTURE);
-        }
-
-        /* 1.21.11: GL state (blend, cull, depth, lightmap, overlay) is encoded in the pipeline,
-         * no manual RenderSystem toggles needed. 纹理调色/白化不换 shader，改由
-         * FluidGradeHook 接管缓冲、走 GradePass 那条自定义 pass（见文件末尾）。 */
+        textures.bindTexture(texture);
 
         BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
 
@@ -230,7 +200,6 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         float opacity = this.form.opacity.get();
         Color finalColor = new Color(color.r, color.g, color.b, opacity);
 
-        /* Multiply by overlay color (usually WHITE unless hit) */
         finalColor.mul(overlayColor);
 
         FluidForm.FluidMode mode = this.form.getFluidMode();
@@ -248,46 +217,42 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
             renderDrop(builder, matrices, finalColor, overlay, light);
         }
 
-        flushGraded(builder, matrices, texture);
+        boolean extendedFormat = BBSRendering.beginIrisBufferUpload(builder);
+
+        try
+        {
+            this.drawSurface(builder, matrices, texture);
+        }
+        finally
+        {
+            BBSRendering.endIrisBufferUpload(extendedFormat);
+        }
     }
 
-    /**
-     * 结束缓冲并提交：有纹理调色/白化时交给 {@link FluidGradeHook} 走分级 pass，
-     * 否则照旧走 BBS 的 model layer。
-     *
-     * <p>纹理判定必须用 {@code getLastBound()} 而不是上面的局部 {@code texture}：纹理解析失败
-     * 时绑的是 {@code WHITE_TEXTURE}，分级也要作用在这张白图上（1.20.x 的
-     * {@code TextureGradeRenderContext.select} 同样是看当前已绑定的那张）。</p>
-     */
-    private void flushGraded(BufferBuilder builder, MatrixStack matrices, Texture fallback)
+    private void drawSurface(BufferBuilder builder, MatrixStack matrices, Texture texture)
     {
-        BuiltBuffer built = builder.endNullable();
+        BuiltBuffer buffer = builder.endNullable();
 
-        if (built == null)
+        if (buffer == null)
         {
             return;
         }
 
         GradeParams params = ModelGradeResolver.resolveTint(this.form);
 
-        if (params.needBase())
+        if (params.needBase() && FluidGradeHook.handle(buffer, matrices, texture, params))
         {
-            Texture bound = BBSModClient.getTextures().getLastBound();
-
-            if (FluidGradeHook.handle(built, matrices, bound != null ? bound : fallback, params))
-            {
-                return;
-            }
+            return;
         }
 
-        getFluidLayer().draw(built);
+        BBSShaders.getBoundModelLayer().draw(buffer);
     }
 
     private void renderProceduralOcean(BufferBuilder builder, MatrixStack matrices, Color color, int overlay, int light)
     {
         float scaleX = Math.max(this.form.sizeX.get(), 0.001f);
         float scaleZ = Math.max(this.form.sizeZ.get(), 0.001f);
-        
+
         int resX = Math.min(Math.max((int) (scaleX * 8), 16), 512);
         int resZ = Math.min(Math.max((int) (scaleZ * 8), 16), 512);
 
@@ -300,29 +265,26 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         float freq = this.form.waveFrequency.get();
         float speed = this.form.flowSpeed.get();
         float turbulence = this.form.turbulence.get();
-        
-        float time = 0;
 
-        if (MinecraftClient.getInstance().player != null)
+        MinecraftClient client = MinecraftClient.getInstance();
+        float time;
+
+        if (client.player != null)
         {
-            /* 1.21.11: player.age moved to render state; use world time as a close equivalent */
-            time = (MinecraftClient.getInstance().world.getTime() + MinecraftClient.getInstance().getRenderTickCounter().getTickProgress(false)) * speed * 0.1f;
+            time = (client.world.getTime() + client.getRenderTickCounter().getTickProgress(false)) * speed * 0.1F;
         }
         else
         {
             time = (System.currentTimeMillis() % 100000) / 1000f * 20f * speed * 0.1f;
         }
 
-        /* 物理推进已统一到 tick() 固定步长，渲染只读取高度 */
-        
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
-        Matrix3f normalMatrix = matrices.peek().getNormalMatrix();
+        MatrixStack.Entry entry = matrices.peek();
 
         int segments = 16 * this.form.subdivisions.get();
         float stepX = scaleX / segments;
         float stepZ = scaleZ / segments;
         boolean smooth = this.form.smoothShading.get();
-        
+
         Vector3f n1 = new Vector3f();
         Vector3f n2 = new Vector3f();
         Vector3f n3 = new Vector3f();
@@ -337,84 +299,85 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
                 float x2 = (x + 1) * stepX - scaleX / 2;
                 float z2 = (z + 1) * stepZ - scaleZ / 2;
 
+                // Map the whole surface once so subdivisions do not change the texture frequency.
+                float u1 = (float) x / segments;
+                float u2 = (float) (x + 1) / segments;
+                float v1 = (float) z / segments;
+                float v2 = (float) (z + 1) / segments;
+
                 float y11 = getProceduralWaveHeight(x1, z1, time, amp, freq, turbulence, scaleX, scaleZ);
                 float y12 = getProceduralWaveHeight(x1, z2, time, amp, freq, turbulence, scaleX, scaleZ);
                 float y21 = getProceduralWaveHeight(x2, z1, time, amp, freq, turbulence, scaleX, scaleZ);
                 float y22 = getProceduralWaveHeight(x2, z2, time, amp, freq, turbulence, scaleX, scaleZ);
 
-                getProceduralWaveNormal(x1, z1, time, amp, freq, turbulence, scaleX, scaleZ, n1);
-                getProceduralWaveNormal(x1, z2, time, amp, freq, turbulence, scaleX, scaleZ, n2);
-                getProceduralWaveNormal(x2, z1, time, amp, freq, turbulence, scaleX, scaleZ, n3);
-                getProceduralWaveNormal(x2, z2, time, amp, freq, turbulence, scaleX, scaleZ, n4);
-
-                if (!smooth)
+                if (smooth)
                 {
-                    /* Triangle 1: (x1, y11, z1), (x1, y12, z2), (x2, y21, z1) */
+                    getProceduralWaveNormal(x1, z1, time, amp, freq, turbulence, scaleX, scaleZ, n1);
+                    getProceduralWaveNormal(x1, z2, time, amp, freq, turbulence, scaleX, scaleZ, n2);
+                    getProceduralWaveNormal(x2, z1, time, amp, freq, turbulence, scaleX, scaleZ, n3);
+                    getProceduralWaveNormal(x2, z2, time, amp, freq, turbulence, scaleX, scaleZ, n4);
+                }
+                else
+                {
                     float nx = -stepZ * (y21 - y11);
                     float ny = stepX * stepZ;
                     float nz = -stepX * (y12 - y11);
                     n1.set(nx, ny, nz).normalize();
-                    n2.set(n1);
-                    n3.set(n1);
-
-                    /* Triangle 2: (x2, y21, z1), (x1, y12, z2), (x2, y22, z2) */
                     n4.set(stepZ * (y12 - y22), stepX * stepZ, -stepX * (y22 - y21)).normalize();
                 }
 
-                /* Triangle 1: (x1, z1), (x1, z2), (x2, z1) */
-                addVertex(builder, matrix, normalMatrix, x1, y11, z1, 0, 0, color, overlay, light, n1);
-                addVertex(builder, matrix, normalMatrix, x1, y12, z2, 0, 1, color, overlay, light, smooth ? n2 : n1);
-                addVertex(builder, matrix, normalMatrix, x2, y21, z1, 1, 0, color, overlay, light, smooth ? n3 : n1);
+                addVertex(builder, entry, x1, y11, z1, u1, v1, color, overlay, light, n1);
+                addVertex(builder, entry, x1, y12, z2, u1, v2, color, overlay, light, smooth ? n2 : n1);
+                addVertex(builder, entry, x2, y21, z1, u2, v1, color, overlay, light, smooth ? n3 : n1);
 
-                /* Triangle 2: (x2, z1), (x1, z2), (x2, z2) */
-                addVertex(builder, matrix, normalMatrix, x2, y21, z1, 1, 0, color, overlay, light, smooth ? n3 : n4);
-                addVertex(builder, matrix, normalMatrix, x1, y12, z2, 0, 1, color, overlay, light, smooth ? n2 : n4);
-                addVertex(builder, matrix, normalMatrix, x2, y22, z2, 1, 1, color, overlay, light, n4);
+                addVertex(builder, entry, x2, y21, z1, u2, v1, color, overlay, light, smooth ? n3 : n4);
+                addVertex(builder, entry, x1, y12, z2, u1, v2, color, overlay, light, smooth ? n2 : n4);
+                addVertex(builder, entry, x2, y22, z2, u2, v2, color, overlay, light, n4);
             }
         }
     }
-    
+
     private float getProceduralWaveHeight(float x, float z, float time, float amp, float freq, float turbulence, float scaleX, float scaleZ)
     {
         double val = Math.sin((x + z) * freq + time) * amp;
         val += Math.sin((x * 0.5 - z * 0.7) * freq * 1.5 + time * 1.2) * amp * 0.5;
-        
-        if (turbulence > 0) {
-             val += Math.sin((x * 2.1 + z * 1.3) * freq * 3.0 + time * 2.5) * (amp * turbulence);
+
+        if (turbulence > 0)
+        {
+            val += Math.sin((x * 2.1 + z * 1.3) * freq * 3.0 + time * 2.5) * (amp * turbulence);
         }
 
-        /* Add Physics Simulation */
         float u = (x + scaleX / 2) / scaleX;
         float v = (z + scaleZ / 2) / scaleZ;
-        
+
         if (u >= 0 && u <= 1 && v >= 0 && v <= 1)
         {
             float fx = u * (this.simulation.getWidth() - 1);
             float fy = v * (this.simulation.getHeight() - 1);
-            
+
             int x0 = (int) fx;
             int y0 = (int) fy;
             int x1 = x0 + 1;
             int y1 = y0 + 1;
-            
+
             float wx = fx - x0;
             float wy = fy - y0;
-            
+
             float h00 = this.simulation.getHeight(x0, y0);
             float h10 = this.simulation.getHeight(x1, y0);
             float h01 = this.simulation.getHeight(x0, y1);
             float h11 = this.simulation.getHeight(x1, y1);
-            
+
             float hTop = h00 + (h10 - h00) * wx;
             float hBot = h01 + (h11 - h01) * wx;
             float h = hTop + (hBot - hTop) * wy;
-            
+
             val += h * amp;
         }
 
         return (float) val;
     }
-    
+
     private void getProceduralWaveNormal(float x, float z, float time, float amp, float freq, float turbulence, float scaleX, float scaleZ, Vector3f dest)
     {
         float delta = 0.1f;
@@ -422,10 +385,10 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         float hR = getProceduralWaveHeight(x + delta, z, time, amp, freq, turbulence, scaleX, scaleZ);
         float hD = getProceduralWaveHeight(x, z - delta, time, amp, freq, turbulence, scaleX, scaleZ);
         float hU = getProceduralWaveHeight(x, z + delta, time, amp, freq, turbulence, scaleX, scaleZ);
-        
+
         float dx = (hR - hL) / (2 * delta);
         float dz = (hU - hD) / (2 * delta);
-        
+
         dest.set(-dx, 1.0f, -dz);
         dest.normalize();
     }
@@ -444,31 +407,28 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         }
 
         float amp = this.form.waveAmplitude.get();
-        float speed = this.form.flowSpeed.get();
         float turbulence = this.form.turbulence.get();
-        
+
         /* 物理推进已统一到 tick() 固定步长；湍流作为随机扰动注入（addForce 已夹紧幅度） */
-        if (turbulence > 0 && Math.random() < turbulence * 0.1) 
+        if (turbulence > 0 && Math.random() < turbulence * 0.1)
         {
             int rx = (int) (Math.random() * (this.simulation.getWidth() - 2)) + 1;
             int ry = (int) (Math.random() * (this.simulation.getHeight() - 2)) + 1;
             this.simulation.addForce(rx, ry, 5.0F * amp);
         }
-        
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
-        Matrix3f normalMatrix = matrices.peek().getNormalMatrix();
 
-        /* Increase render resolution for smoother look */
+        MatrixStack.Entry entry = matrices.peek();
+
         int simWidth = this.simulation.getWidth();
         int simHeight = this.simulation.getHeight();
         int factor = this.form.subdivisions.get();
         int renderWidth = simWidth * factor;
         int renderHeight = simHeight * factor;
         boolean smooth = this.form.smoothShading.get();
-        
+
         float stepX = scaleX / (renderWidth - 1);
         float stepZ = scaleZ / (renderHeight - 1);
-        
+
         Vector3f n1 = new Vector3f();
         Vector3f n2 = new Vector3f();
         Vector3f n3 = new Vector3f();
@@ -483,66 +443,54 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
                 float x2 = (x + 1) * stepX - scaleX / 2;
                 float z2 = (z + 1) * stepZ - scaleZ / 2;
 
-                /* Map render coordinates to simulation coordinates */
-                float simX1 = (float) x / (renderWidth - 1) * (simWidth - 1);
-                float simZ1 = (float) z / (renderHeight - 1) * (simHeight - 1);
-                float simX2 = (float) (x + 1) / (renderWidth - 1) * (simWidth - 1);
-                float simZ2 = (float) (z + 1) / (renderHeight - 1) * (simHeight - 1);
+                float u1 = (float) x / (renderWidth - 1);
+                float u2 = (float) (x + 1) / (renderWidth - 1);
+                float v1 = (float) z / (renderHeight - 1);
+                float v2 = (float) (z + 1) / (renderHeight - 1);
+
+                /* Map the normalized surface coordinates into the simulation grid. */
+                float simX1 = u1 * (simWidth - 1);
+                float simX2 = u2 * (simWidth - 1);
+                float simZ1 = v1 * (simHeight - 1);
+                float simZ2 = v2 * (simHeight - 1);
 
                 float y11 = this.getSmoothedHeight(simX1, simZ1) * amp;
                 float y12 = this.getSmoothedHeight(simX1, simZ2) * amp;
                 float y21 = this.getSmoothedHeight(simX2, simZ1) * amp;
                 float y22 = this.getSmoothedHeight(simX2, simZ2) * amp;
 
-                this.getSmoothedNormal(simX1, simZ1, scaleX, scaleZ, amp, n1);
-                this.getSmoothedNormal(simX1, simZ2, scaleX, scaleZ, amp, n2);
-                this.getSmoothedNormal(simX2, simZ1, scaleX, scaleZ, amp, n3);
-                this.getSmoothedNormal(simX2, simZ2, scaleX, scaleZ, amp, n4);
+                if (smooth)
+                {
+                    this.getSmoothedNormal(simX1, simZ1, scaleX, scaleZ, amp, n1);
+                    this.getSmoothedNormal(simX1, simZ2, scaleX, scaleZ, amp, n2);
+                    this.getSmoothedNormal(simX2, simZ1, scaleX, scaleZ, amp, n3);
+                    this.getSmoothedNormal(simX2, simZ2, scaleX, scaleZ, amp, n4);
+                }
+                else
+                {
+                    float dx = x2 - x1;
+                    float dz = z2 - z1;
+                    n1.set(-dz * (y21 - y11), dz * dx, -(y12 - y11) * dx).normalize();
+                    n2.set(n1);
+                    n3.set(n1);
+                }
+
+                addVertex(builder, entry, x1, y11, z1, u1, v1, color, overlay, light, n1);
+                addVertex(builder, entry, x1, y12, z2, u1, v2, color, overlay, light, n2);
+                addVertex(builder, entry, x2, y21, z1, u2, v1, color, overlay, light, n3);
 
                 if (!smooth)
                 {
-                     /* Calculate face normals for flat shading */
-                     /* Triangle 1: (x1, y11, z1), (x1, y12, z2), (x2, y21, z1) */
-                     float v1x = x1 - x1; float v1y = y12 - y11; float v1z = z2 - z1;
-                     float v2x = x2 - x1; float v2y = y21 - y11; float v2z = z1 - z1;
-                     
-                     /* Cross product */
-                     float nx = v1y * v2z - v1z * v2y;
-                     float ny = v1z * v2x - v1x * v2z;
-                     float nz = v1x * v2y - v1y * v2x;
-                     float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-                     n1.set(nx / len, ny / len, nz / len);
-                     
-                     /* Use n1 for all vertices of triangle 1 */
-                     n2.set(n1);
-                     n3.set(n1);
+                    float dx = x2 - x1;
+                    float dz = z2 - z1;
+                    n3.set(dz * (y12 - y22), dx * dz, -dx * (y22 - y21)).normalize();
+                    n2.set(n3);
+                    n4.set(n3);
                 }
 
-                /* Triangle 1: (x1, z1), (x1, z2), (x2, z1) */
-                addVertex(builder, matrix, normalMatrix, x1, y11, z1, 0, 0, color, overlay, light, n1);
-                addVertex(builder, matrix, normalMatrix, x1, y12, z2, 0, 1, color, overlay, light, n2);
-                addVertex(builder, matrix, normalMatrix, x2, y21, z1, 1, 0, color, overlay, light, n3);
-
-                if (!smooth)
-                {
-                     /* Triangle 2: (x2, y21, z1), (x1, y12, z2), (x2, y22, z2) */
-                     float v1x = x1 - x2; float v1y = y12 - y21; float v1z = z2 - z1;
-                     float v2x = x2 - x2; float v2y = y22 - y21; float v2z = z2 - z1;
-                     
-                     float nx = v1y * v2z - v1z * v2y;
-                     float ny = v1z * v2x - v1x * v2z;
-                     float nz = v1x * v2y - v1y * v2x;
-                     float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-                     n3.set(nx / len, ny / len, nz / len); /* Reuse n3 */
-                     
-                     n2.set(n3);
-                     n4.set(n3);
-                }
-
-                /* Triangle 2: (x2, z1), (x1, z2), (x2, z2) */
-                addVertex(builder, matrix, normalMatrix, x2, y21, z1, 1, 0, color, overlay, light, n3);
-                addVertex(builder, matrix, normalMatrix, x1, y12, z2, 0, 1, color, overlay, light, n2);
-                addVertex(builder, matrix, normalMatrix, x2, y22, z2, 1, 1, color, overlay, light, n4);
+                addVertex(builder, entry, x2, y21, z1, u2, v1, color, overlay, light, n3);
+                addVertex(builder, entry, x1, y12, z2, u1, v2, color, overlay, light, n2);
+                addVertex(builder, entry, x2, y22, z2, u2, v2, color, overlay, light, n4);
             }
         }
     }
@@ -553,22 +501,22 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         int z0 = (int) z;
         int x1 = x0 + 1;
         int z1 = z0 + 1;
-        
+
         float h00 = this.simulation.getHeight(x0, z0);
         float h10 = this.simulation.getHeight(x1, z0);
         float h01 = this.simulation.getHeight(x0, z1);
         float h11 = this.simulation.getHeight(x1, z1);
-        
+
         float tx = x - x0;
         float tz = z - z0;
-        
+
         /* Smoothstep interpolation: t * t * (3 - 2 * t) */
         float sx = tx * tx * (3 - 2 * tx);
         float sz = tz * tz * (3 - 2 * tz);
-        
+
         float h0 = h00 + (h10 - h00) * sx;
         float h1 = h01 + (h11 - h01) * sx;
-        
+
         return h0 + (h1 - h0) * sz;
     }
 
@@ -579,13 +527,13 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         float hR = this.getSmoothedHeight(x + delta, z) * amp;
         float hD = this.getSmoothedHeight(x, z - delta) * amp;
         float hU = this.getSmoothedHeight(x, z + delta) * amp;
-        
+
         float dx = hR - hL;
         float dz = hU - hD;
-        
+
         float simWidth = this.simulation.getWidth();
         float simHeight = this.simulation.getHeight();
-        
+
         /* Adjust normal for world scale */
         dest.set(-dx * simWidth / scaleX, 2 * delta, -dz * simHeight / scaleZ);
         dest.normalize();
@@ -594,19 +542,19 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
     private void getDisplacedDropVertex(float lat, float lng, float baseSize, float amp, float time, int width, int height, Vector3f dest)
     {
         getDropVertex(lat, lng, baseSize, amp, time, dest);
-        
+
         /* Map sphere UV to grid */
         /* lat is -PI/2 to PI/2. v should be 0 to 1. */
         /* lng is 0 to 2PI. u should be 0 to 1. */
         float u = (float) (lng / (2 * Math.PI));
         float v = (float) (lat / Math.PI + 0.5f);
-        
+
         /* Clamp UV */
         if (u < 0) u = 0; if (u > 1) u = 1;
         if (v < 0) v = 0; if (v > 1) v = 1;
-        
+
         float simH = this.simulation.getHeight((int)(u * (width - 1)), (int)(v * (height - 1))) * 0.1f;
-        
+
         /* Displace along the position vector (which is from center) */
         dest.add(dest.x * simH, dest.y * simH, dest.z * simH);
     }
@@ -617,14 +565,14 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         Vector3f p = new Vector3f();
         Vector3f pLat = new Vector3f();
         Vector3f pLng = new Vector3f();
-        
+
         getDisplacedDropVertex(lat, lng, baseSize, amp, time, width, height, p);
         getDisplacedDropVertex(lat + delta, lng, baseSize, amp, time, width, height, pLat);
         getDisplacedDropVertex(lat, lng + delta, baseSize, amp, time, width, height, pLng);
-        
+
         pLat.sub(p); /* Tangent along Latitude */
         pLng.sub(p); /* Tangent along Longitude */
-        
+
         /* Cross product: Longitude (Horizontal) x Latitude (Vertical) -> Normal */
         dest.set(pLng).cross(pLat);
         dest.normalize();
@@ -636,15 +584,11 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         float tension = this.form.surfaceTension.get();
         float viscosity = this.form.viscosity.get();
 
-        /* 物理推进已统一到 tick() 固定步长，渲染只读取高度 */
-
-        /* Wobble parameters */
         float amp = (1.0f - tension) * 0.2f;
         float speed = 2.0f + (1.0f - viscosity) * 3.0f;
         float time = (System.currentTimeMillis() % 100000) / 1000f * speed;
 
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
-        Matrix3f normalMatrix = matrices.peek().getNormalMatrix();
+        MatrixStack.Entry entry = matrices.peek();
 
         int factor = this.form.subdivisions.get();
         int stacks = 16 * factor;
@@ -659,11 +603,10 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         Vector3f n10 = new Vector3f();
         Vector3f n01 = new Vector3f();
         Vector3f n11 = new Vector3f();
-        
-        // Temps
+
         Vector3f t1 = new Vector3f();
         Vector3f t2 = new Vector3f();
-        
+
         int width = this.simulation.getWidth();
         int height = this.simulation.getHeight();
 
@@ -681,7 +624,7 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
                 getDisplacedDropVertex(lat1, lng0, baseSize, amp, time, width, height, v10);
                 getDisplacedDropVertex(lat0, lng1, baseSize, amp, time, width, height, v01);
                 getDisplacedDropVertex(lat1, lng1, baseSize, amp, time, width, height, v11);
-                
+
                 float u0 = (float) j / slices;
                 float v0 = (float) i / stacks;
                 float u1 = (float) (j + 1) / slices;
@@ -696,31 +639,24 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
                 }
                 else
                 {
-                    /* Triangle 1: v00, v10, v01 */
                     t1.set(v10).sub(v00);
                     t2.set(v01).sub(v00);
                     n00.set(t1).cross(t2, n00).normalize();
                     if (n00.dot(v00) < 0) n00.mul(-1);
-                    
-                    n10.set(n00);
-                    n01.set(n00);
-                    
-                    /* Triangle 2: v01, v10, v11 */
+
                     t1.set(v10).sub(v01);
                     t2.set(v11).sub(v01);
                     n11.set(t1).cross(t2, n11).normalize();
                     if (n11.dot(v11) < 0) n11.mul(-1);
                 }
 
-                /* Triangle 1: v00, v10, v01 */
-                addVertex(builder, matrix, normalMatrix, v00.x, v00.y, v00.z, u0, v0, color, overlay, light, n00);
-                addVertex(builder, matrix, normalMatrix, v10.x, v10.y, v10.z, u0, v1, color, overlay, light, smooth ? n10 : n00);
-                addVertex(builder, matrix, normalMatrix, v01.x, v01.y, v01.z, u1, v0, color, overlay, light, smooth ? n01 : n00);
+                addVertex(builder, entry, v00.x, v00.y, v00.z, u0, v0, color, overlay, light, n00);
+                addVertex(builder, entry, v10.x, v10.y, v10.z, u0, v1, color, overlay, light, smooth ? n10 : n00);
+                addVertex(builder, entry, v01.x, v01.y, v01.z, u1, v0, color, overlay, light, smooth ? n01 : n00);
 
-                /* Triangle 2: v01, v10, v11 */
-                addVertex(builder, matrix, normalMatrix, v01.x, v01.y, v01.z, u1, v0, color, overlay, light, smooth ? n01 : n11);
-                addVertex(builder, matrix, normalMatrix, v10.x, v10.y, v10.z, u0, v1, color, overlay, light, smooth ? n10 : n11);
-                addVertex(builder, matrix, normalMatrix, v11.x, v11.y, v11.z, u1, v1, color, overlay, light, n11);
+                addVertex(builder, entry, v01.x, v01.y, v01.z, u1, v0, color, overlay, light, smooth ? n01 : n11);
+                addVertex(builder, entry, v10.x, v10.y, v10.z, u0, v1, color, overlay, light, smooth ? n10 : n11);
+                addVertex(builder, entry, v11.x, v11.y, v11.z, u1, v1, color, overlay, light, n11);
             }
         }
     }
@@ -732,22 +668,21 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         float x = (float) Math.cos(lng) * r;
         float z = (float) Math.sin(lng) * r;
 
-        /* Wobble */
         float wobble = 1.0f + (float) Math.sin(lat * 5 + time) * (float) Math.cos(lng * 4 + time * 1.5f) * amp;
 
         dest.set(x * radius * wobble, y * radius * wobble, z * radius * wobble);
     }
 
-    private void addVertex(BufferBuilder builder, Matrix4f matrix, Matrix3f normal, float x, float y, float z, float u, float v, Color color, int overlay, int light, Vector3f n)
+    private void addVertex(BufferBuilder builder, MatrixStack.Entry entry, float x, float y, float z, float u, float v, Color color, int overlay, int light, Vector3f n)
     {
-         builder.vertex(matrix, x, y, z)
-               .color((int) (color.r * 255), (int) (color.g * 255), (int) (color.b * 255), (int) (color.a * 255))
-               .texture(u, v)
-               .overlay(overlay)
-               .light(light)
-               .normal(n.x, n.y, n.z);
+        builder.vertex(entry.getPositionMatrix(), x, y, z)
+            .color((int) (color.r * 255), (int) (color.g * 255), (int) (color.b * 255), (int) (color.a * 255))
+            .texture(u, v)
+            .overlay(overlay)
+            .light(light)
+            .normal(entry, n);
     }
-    
+
     @Override
     public void tick(IEntity entity)
     {

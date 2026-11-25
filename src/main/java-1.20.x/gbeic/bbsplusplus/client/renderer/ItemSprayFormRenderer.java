@@ -447,26 +447,16 @@ public class ItemSprayFormRenderer extends FormRenderer<ItemSprayForm> implement
 
     private void cacheWorldTransform(FormRenderingContext context)
     {
-        Matrix4f posMat = context.stack.peek().getPositionMatrix();
+        Matrix4f modelMatrix = ItemSprayCameraAdapter.getCameraRelativeModelMatrix(context);
+        Vector3f origin = modelMatrix.getTranslation(new Vector3f());
+        Vector3d cameraPosition = context.camera.position;
 
-        // 抵消当前世界渲染视图栈，只保留模型自身的旋转和平移。
-        Matrix4f modelMat = this.simulator.getWorldViewInverseMatrix(context);
-        modelMat.mul(posMat);
-
-        // 从 Model 矩阵提取位置（平移分量），需要加上相机位置得到世界坐标
-        Vector3f tempVec = new Vector3f();
-        modelMat.getTranslation(tempVec);
-        org.joml.Vector3d camPos = context.camera.position;
         this.cachedWorldOrigin = new Vector3d(
-            tempVec.x() + camPos.x,
-            tempVec.y() + camPos.y,
-            tempVec.z() + camPos.z
+            origin.x() + cameraPosition.x,
+            origin.y() + cameraPosition.y,
+            origin.z() + cameraPosition.z
         );
-
-        // 从 Model 矩阵提取世界空间旋转（3x3 旋转分量）
-        Matrix3f modelRot = new Matrix3f();
-        modelMat.get3x3(modelRot);
-        this.cachedWorldRotation = modelRot;
+        this.cachedWorldRotation = modelMatrix.get3x3(new Matrix3f());
         this.lastWorldRenderTime = System.currentTimeMillis();
     }
 
