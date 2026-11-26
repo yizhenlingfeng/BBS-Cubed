@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id 'fabric-loom' version "${loom_version}"
 }
@@ -65,6 +67,29 @@ if (mcVer == null) {
 }
 
 def minecraftVersion = mcVer.minecraft_version
+def bbsVersion = providers.gradleProperty("bbs_version").getOrElse("2.7")
+if (!(bbsVersion in ["2.7", "2.8"])) {
+    throw new GradleException("不支持的 bbs_version: ${bbsVersion}，支持：2.7、2.8")
+}
+
+def useBbs28 = bbsVersion == "2.8"
+if (useBbs28 && targetMc != "1.20.1") {
+    throw new GradleException("Minecraft ${targetMc} 尚无经过核对的 BBS 2.8 基线；目前仅支持 1.20.1 的迁移构建。")
+}
+
+def bbsJar = file(useBbs28 ? gprop("bbs28_jar_1.20.1") : mcVer.bbs_jar)
+if (useBbs28) {
+    if (!bbsJar.isFile()) {
+        throw new GradleException("找不到 Minecraft 1.20.1 的 BBS 2.8 基线 jar：${bbsJar}。请使用 -Pbbs28_jar_1.20.1 指定文件。")
+    }
+
+    def sha256 = MessageDigest.getInstance("SHA-256").digest(bbsJar.bytes).encodeHex().toString()
+    if (!sha256.equalsIgnoreCase(gprop("bbs28_sha256_1.20.1"))) {
+        throw new GradleException("BBS 2.8 基线 jar 的 SHA-256 不符：${bbsJar}（实际为 ${sha256}）。请使用适配计划列出的 1.20.1 样本。")
+    }
+}
+
+def buildTarget = useBbs28 ? "${targetMc}-bbs2.8" : targetMc
 
 // AAA Particles 2.3.4 未发布到 Modrinth，编译/开发运行优先使用仓库内本地 jar；
 // 该文件缺失时回退到 gradle.properties 中的 Modrinth 坐标（2.2.3）。
@@ -83,19 +108,23 @@ def ranges = versionRanges[targetMc]
 if (ranges == null) {
     throw new GradleException("未配置 ${targetMc} 的 version_range")
 }
-def minecraftVersionRange = ranges.mc
+def minecraftVersionRange = useBbs28 ? "=1.20.1" : ranges.mc
+def bbsVersionRange = useBbs28 ? "=2.8-1.20.1" : ">=2.7-1.20.1 <2.8-0"
+def bbsApiMinimum = useBbs28 ? 3 : 2
 def javaVersionRange = ranges.java
 def loaderVersionRange = ranges.loader
 
 // 按版本隔离构建输出目录，防止 1.20.1 / 1.20.4 编译产物交叉污染
-layout.buildDirectory = layout.projectDirectory.dir("build/${targetMc}")
+layout.buildDirectory = layout.projectDirectory.dir("build/${buildTarget}")
 
 base {
     archivesName = archives_base_name
 }
 
 // 无 release_suffix 的目标（测试构建 / 1.21.11）沿用 MC 版本号作后缀
-version = "${mod_version}+${mcVer.release_suffix ?: minecraftVersion}"
+version = useBbs28
+        ? "${mod_version}+${minecraftVersion}.bbs2.8"
+        : "${mod_version}+${mcVer.release_suffix ?: minecraftVersion}"
 group = mod_group_id
 
 
@@ -138,8 +167,13 @@ dependencies {
     // Fabric API（提供 ClientTickEvents、ClientLifecycleEvents 等）
     modImplementation "net.fabricmc.fabric-api:fabric-api:${mcVer.fabric_api}"
 
-    // 本地 BBS FS（libs/ 隔离，modCompileOnly，不进 runClient 运行时）：编译期解析 Mixin 目标类
-    modCompileOnly files(mcVer.bbs_jar)
+    if (useBbs28) {
+        // Loom 使用同一份基线解析 Mixin 目标并加载开发客户端。
+        modImplementation files(bbsJar)
+    } else {
+        // 2.7 的开发客户端继续使用 run/<mc>/mods 中的运行 jar。
+        modCompileOnly files(bbsJar)
+    }
 
     // Iris 光影（仅编译期）：光影曲线相关 Mixin 需要引用 Iris 的类，运行时没装 Iris 也不会加载这些注入
     modCompileOnly "maven.modrinth:iris:${mcVer.iris}"
@@ -175,7 +209,7 @@ dependencies {
     // 映射数据类引用 BBS 的 MapType/BaseType，因此测试运行时需要 BBS jar 与 JOML 在类路径上。
     testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.4"
-    testImplementation files(mcVer.bbs_jar)
+    testImplementation files(bbsJar)
     testImplementation "org.joml:joml:1.10.5"
 }
 
@@ -319,7 +353,9 @@ def modMetadata = [
         mod_license: mod_license,
         minecraft_version_range: minecraftVersionRange,
         loader_version_range: loaderVersionRange,
-        java_version_range: javaVersionRange
+        java_version_range: javaVersionRange,
+        bbs_version_range: bbsVersionRange,
+        bbs_api_minimum: bbsApiMinimum
 ]
 def excludedMixinClasses = sourceSets.main.java.excludes
         .findAll { it.contains("/mixin/") && it.endsWith(".java") }
@@ -395,12 +431,14 @@ loom {
         client {
             vmArg "-Dsodium.checks.issue2561=false"
             // 按游戏版本隔离运行目录，避免 1.20.1 / 1.20.4 的 mods、saves、config 互相冲突
-            runDir = "run/${minecraftVersion}"
+            runDir = "run/${buildTarget}"
         }
     }
 }
 
-apply from: "gradle/private-dev-runtime.gradle"
+if (!useBbs28) {
+    apply from: "gradle/private-dev-runtime.gradle"
+}
 
 // ---- 多版本构建 / 运行客户端便捷任务 ----
 // 通过 GradleBuild 嵌套构建传 mc_version，避免 PowerShell 下 -P 参数被截断，
@@ -443,7 +481,7 @@ def registerVersionTask = { name, version, taskList, description ->
         description = description
         dir = rootDir
         tasks = taskList
-        startParameter.projectProperties = [mc_version: version]
+        startParameter.projectProperties = gradle.startParameter.projectProperties + [mc_version: version]
         doFirst {
             if (!gradle.startParameter.offline) {
                 return

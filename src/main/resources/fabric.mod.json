@@ -38,7 +38,10 @@
         "fabricloader": "${loader_version_range}",
         "minecraft": "${minecraft_version_range}",
         "java": "${java_version_range}",
-        "bbs": ">=2.7-1.20.1"
+        "bbs": "${bbs_version_range}"
+    },
+    "custom": {
+        "bbsplusplus:bbs_api_minimum": "${bbs_api_minimum}"
     },
     "breaks": {
         "aaa_particles": [

@@ -4,6 +4,7 @@ import mchorse.bbs_mod.api.BBSAddonMod;
 import mchorse.bbs_mod.api.BBSApi;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import gbeic.bbsplusplus.api.KeyframeTrackExtensionRegistry;
@@ -24,8 +25,11 @@ public class BBSPlusPlusMod implements ModInitializer, BBSAddonMod
     @Override
     public void onInitialize()
     {
-        /* BBS 2.7 的 addon API 版本为 2。 */
-        BBSApi.requireVersion(MOD_ID, 2);
+        var metadata = FabricLoader.getInstance().getModContainer(MOD_ID).orElseThrow().getMetadata();
+        int minimumBbsApi = Integer.parseInt(metadata.getCustomValue("bbsplusplus:bbs_api_minimum").getAsString());
+        BBSApi.requireVersion(MOD_ID, minimumBbsApi);
+        LOGGER.info("[BBS Cubed] {} 使用 BBS {}（最低 Addon API {}）",
+            metadata.getVersion().getFriendlyString(), BBSApi.getModVersion(), minimumBbsApi);
 
         // 发光方块由各 Minecraft 版本源码集提供同名实现。
         try

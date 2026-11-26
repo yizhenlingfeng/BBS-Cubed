@@ -24,10 +24,9 @@ import mchorse.bbs_mod.utils.factory.MapFactory;
 /**
  * BBS FSloveCML Addon - 添加 CML 功能到 BBS FS
  *
- * <p>BBS 在 <code>bbs-addon</code> 入口加载本类，并在自身初始化完成后派发
- * {@link RegisterSettingsEvent}——这是唯一能安全调用 BBSMod 静态工厂的时机
- * （Fabric 入口顺序下 BBSPlusPlusMod.onInitialize 先于 BBSMod.onInitialize 执行，
- * 直接注册会让 getForms()/getFactoryCameraClips() 返回 null）。</p>
+ * <p>BBS 在 <code>bbs-addon</code> 入口加载本类。2.7 和 2.8 都在表单与
+ * 摄像机剪辑工厂就绪后派发 {@link RegisterSettingsEvent}。剪辑通过两版共同的
+ * {@code getFactoryCameraClips()} 注册，以保留已有剪辑 ID 和注册顺序。</p>
  */
 public class BBSPlusPlusAddon implements BBSAddonMod {
 
