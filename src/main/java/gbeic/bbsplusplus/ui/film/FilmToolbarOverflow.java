@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
 
 /**
  * 预览工具栏「工具收纳」的注册表与持久化。
@@ -42,12 +43,20 @@ public class FilmToolbarOverflow
         public final IKey label;
         public final int order;
 
-        private Tool(String id, UIIcon button, IKey label, int order)
+        private final BooleanSupplier enabled;
+
+        private Tool(String id, UIIcon button, IKey label, int order, BooleanSupplier enabled)
         {
             this.id = id;
             this.button = button;
             this.label = label;
             this.order = order;
+            this.enabled = enabled;
+        }
+
+        public boolean isEnabled()
+        {
+            return this.enabled.getAsBoolean();
         }
     }
 
@@ -66,7 +75,12 @@ public class FilmToolbarOverflow
      */
     public static void register(UIFilmPreview preview, String id, UIIcon button, IKey label, int order)
     {
-        REGISTERED.computeIfAbsent(preview, p -> new ArrayList<>()).add(new Tool(id, button, label, order));
+        register(preview, id, button, label, order, () -> true);
+    }
+
+    public static void register(UIFilmPreview preview, String id, UIIcon button, IKey label, int order, BooleanSupplier enabled)
+    {
+        REGISTERED.computeIfAbsent(preview, p -> new ArrayList<>()).add(new Tool(id, button, label, order, enabled));
     }
 
     /** 注册表快照，按 order 排序，供右键配置清单与展开栏使用。 */
@@ -155,9 +169,10 @@ public class FilmToolbarOverflow
     {
         boolean changed = false;
 
+        Set<String> hidden = getHidden();
         for (Tool tool : getTools(preview))
         {
-            boolean visible = !isHidden(tool.id);
+            boolean visible = tool.isEnabled() && !hidden.contains(tool.id);
 
             if (tool.button.isVisible() != visible)
             {

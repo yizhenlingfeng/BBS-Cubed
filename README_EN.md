@@ -2,13 +2,25 @@
 
 > An enhancement plugin for [BBSFS](https://github.com/Wemppy4/bbs-fs)
 >
-> **Build status**: 1.20.1 is the primary release target, with one JAR for 1.20.1–1.20.4. The experimental 1.21.11 build uses Java 21. Model Morph ships on 1.20.x, and AAA Particles is unavailable on 1.21.11. See the [build and compatibility notes](docs/BUILD_COMPATIBILITY.md) and the [1.21.11 compatibility plan](docs/1.21.11-适配与代码优化计划-3.6.9.md).
+> BBS 2.7 remains the default build. BBS 2.8 uses a separate build for Minecraft 1.20.1. See the [build and compatibility notes](docs/BUILD_COMPATIBILITY.md) for dependencies and verification status.
 
 **[English]** | [简体中文](README.md)
 
 <div>
   <img src="docs/AAA.png" width="1000">
 </div>
+
+## Installation and Development
+
+| BBSFS | Minecraft | Cubed build |
+| --- | --- | --- |
+| 2.7 | 1.20.1–1.20.4 | Default 1.20.x JAR, including Model Morph. |
+| 2.7 | 1.21.11 | Experimental JAR for Java 21. Model Morph and AAA particle rendering are currently available on 1.20.x only. |
+| 2.8-1.20.1 | 1.20.1 | Use the JAR whose filename ends in `.bbs2.8.jar`. |
+
+BBS 2.8 exposes model presets in the Rig panel. Cubed supports auto-save for Rig presets and uses the new keyframe editing, hotbar, and video export APIs. Existing films can open in BBS 2.8, and legacy main-hand and hotbar item transforms migrate with the hotbar track. Interpolation between keyframes can differ when multiple slots have interleaved nonlinear transform keys.
+
+To start a development client, choose **Minecraft Client 1.20.1 (BBS 2.8)** in IntelliJ IDEA. Build commands, dependency paths, and the separate Gradle cache option are documented in the [build and compatibility notes](docs/BUILD_COMPATIBILITY.md#bbs-28-构建与启动).
 
 ## Feature Overview
 
@@ -269,7 +281,7 @@ The enhancements use Mixin to reach upstream private members. To keep this maint
 - **One Accessor per target**: the interfaces under `gbeic.bbsplusplus.mixin.client.accessor` are the single implementation and are the ones registered in the mixin config. `gbeic.bbsplusplus.api` no longer keeps a second, functionally identical declaration, and callers reference the mixin-side interface
 - **One Mixin for equivalent injections**: when several mixins share the same target method and injection point they are merged into a single multi-target `@Mixin`, such as the reset-to-absolute reset shared by the model root transform, limb and anchor tracks, instead of duplicating the implementation per track
 - **Version adapters**: when the two sides differ only by a few renamed APIs or moved packages, the shared source calls a small version-side adapter (camera matrices, render-event registration, the icon matrix, GameMode access) instead of branching on the version inside the shared layer
-- **Build targets stay separate**: `src/main/java` holds shared sources, while `src/main/java-1.20.x` and `src/main/java-1.21.11` hold version-specific implementations. The build selects one of them, so a version directory must not contain same-named files that need conditional exclusion
+- **Separate build targets**. Shared code lives in `src/main/java`. Gradle selects `src/main/java-1.20.x` or `src/main/java-1.21.11` by Minecraft version, selects `src/main/java-bbs27` or `src/main/java-bbs28` by BBS version, and filters the Mixin registrations accordingly.
 - **Compatibility check**: `scripts/check-class-diff.ps1` compares the 1.20.1 and 1.21.11 artifacts and records, in an allowlist, every class that exists in only one of them. Only an unregistered missing class counts as a regression
 
 ## Open Source License
@@ -287,6 +299,10 @@ The enhancements use Mixin to reach upstream private members. To keep this maint
 - Each model block and model has its own auto-save binding. Switching models keeps pending changes with their original preset.
 - Preset rows now show their auto-save status on the right, and preset menus include an Open Preset Folder button.
 - Fixed stale preset menus after a preset file changes outside the game.
+- Added a BBS 2.8 build for Minecraft 1.20.1 that retains existing clip, form, and effect IDs. Adapted Rig preset auto-save, keyframe properties, and the hotbar track, including migration of legacy main-hand and hotbar item transforms.
+- Updated film library and particle folder navigation for BBS 2.8 and adapted UV transforms, texture grading, and Morph to the new model renderer. World films still honor the shader curves toggle.
+- Connected Premiere export to the BBS 2.8 recording completion callback and kept the XML, SRT, and separate audio export settings.
+- Added an IntelliJ IDEA configuration for the BBS 2.8 client. A separate Gradle project cache prevents missing-class crashes when entering a single-player world after switching BBS builds.
 
 #### 3.6.9 (Fix the injection conflict with BBS-POV + configurable transform steps + animation baking performance)
 * **Resampled-action guard works again**: BBS-POV 1.0.1 redirects the `ActionClip.applyClient` call in `Replay#applyClientActions`, and a call site allows only one `@Redirect`, so the injection this mod had placed there was skipped silently and the guard against irreversible actions during resampled replay time stopped applying — no error, no crash. The guard now injects into `ActionClip#applyClient` itself so both mods take effect, and `require` is raised from `0` to `1` so a signature change fails at startup

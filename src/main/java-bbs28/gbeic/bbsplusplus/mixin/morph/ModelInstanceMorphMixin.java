@@ -6,6 +6,7 @@ import gbeic.bbsplusplus.client.morph.MorphRenderContext;
 import gbeic.bbsplusplus.client.morph.MorphTextures;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.cubic.ModelInstance;
+import mchorse.bbs_mod.api.client.render.ModelMeshReplacement;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.obj.shapes.ShapeKeys;
 import mchorse.bbs_mod.resources.Link;
@@ -14,7 +15,6 @@ import mchorse.bbs_mod.utils.colors.Color;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.util.math.MatrixStack;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -44,7 +44,7 @@ public class ModelInstanceMorphMixin
     @Inject(method = "render", at = @At("HEAD"), require = 1)
     private void bbsppp$beginMorphRender(MatrixStack stack, Supplier<ShaderProgram> program, Color color,
                                          int light, int overlay, StencilMap stencilMap, ShapeKeys keys,
-                                         Function<String, Link> textureResolver, CallbackInfo ci)
+                                         Function<String, Link> textureResolver, ModelMeshReplacement meshes, CallbackInfo ci)
     {
         ModelInstance instance = (ModelInstance) (Object) this;
         ModelMorphRuntime.RenderScope scope = ModelMorphRuntime.beginRender(instance, stencilMap != null);
@@ -74,7 +74,7 @@ public class ModelInstanceMorphMixin
     @Inject(method = "render", at = @At("RETURN"), require = 1)
     private void bbsppp$endMorphRender(MatrixStack stack, Supplier<ShaderProgram> program, Color color,
                                        int light, int overlay, StencilMap stencilMap, ShapeKeys keys,
-                                       Function<String, Link> textureResolver, CallbackInfo ci)
+                                       Function<String, Link> textureResolver, ModelMeshReplacement meshes, CallbackInfo ci)
     {
         ModelMorphRuntime.RenderScope scope = MorphRenderContext.endInvocation();
 

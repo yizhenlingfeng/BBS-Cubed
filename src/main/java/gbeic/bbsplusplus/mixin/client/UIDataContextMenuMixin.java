@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.mixin.client;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.util.PresetDataOperations;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.L10n;
@@ -9,7 +10,6 @@ import mchorse.bbs_mod.ui.framework.elements.context.UIContextMenuBar;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UISearchList;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIConfirmOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIPromptOverlayPanel;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.context.MenuIcon;
 import mchorse.bbs_mod.ui.utils.context.MenuVerb;
@@ -104,16 +104,13 @@ public abstract class UIDataContextMenuMixin extends UIElement
             return;
         }
 
-        UIPromptOverlayPanel panel = new UIPromptOverlayPanel(UIKeys.GENERAL_RENAME, UIKeys.PANELS_MODALS_RENAME, (newKey) ->
-        {
-            PresetDataOperations.renameData(this.manager, this.group, key, newKey);
-            this.bbspp_cml$refreshPresets();
-        });
-
-        panel.text.setText(key);
-        panel.text.filename();
-
-        UIOverlay.addOverlay(this.getContext(), panel);
+        BbsDialogs.openPrompt(this.getContext(),
+            UIKeys.GENERAL_RENAME, UIKeys.PANELS_MODALS_RENAME,
+            key, true, (newKey) ->
+            {
+                PresetDataOperations.renameData(this.manager, this.group, key, newKey);
+                this.bbspp_cml$refreshPresets();
+            });
     }
 
     @Unique

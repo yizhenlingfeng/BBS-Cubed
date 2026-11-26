@@ -1,6 +1,7 @@
 package gbeic.bbsplusplus.mixin;
 
 import gbeic.bbsplusplus.client.ui.pose.IPoseParameterBrush;
+import gbeic.bbsplusplus.client.ui.pose.PoseFactoryEdits;
 import gbeic.bbsplusplus.client.ui.pose.IPoseParameterBrushHost;
 import gbeic.bbsplusplus.client.ui.pose.PoseBoneSkipData;
 import gbeic.bbsplusplus.client.ui.pose.PoseParameterBrushState;
@@ -38,7 +39,7 @@ import java.util.Map;
  * 编辑器即使被重建，也能从稳定宿主恢复两种格式刷状态。</p>
  */
 @Mixin(UIPoseKeyframeFactory.UIPoseFactoryEditor.class)
-public abstract class UIPoseFactoryEditorMixin implements IPoseParameterBrush
+public abstract class UIPoseFactoryEditorMixin implements IPoseParameterBrush, PoseFactoryEdits
 {
     @Shadow
     private UIKeyframes editor;
@@ -145,6 +146,12 @@ public abstract class UIPoseFactoryEditorMixin implements IPoseParameterBrush
         {
             this.bbspp$parameterBrushButton.active(false);
         }
+    }
+
+    @Override
+    public void bbspp$apply(String bone, java.util.function.Consumer<PoseTransform> writer)
+    {
+        UIPoseKeyframeFactory.UIPoseFactoryEditor.apply(this.editor, this.keyframe, bone, writer);
     }
 
     @Override

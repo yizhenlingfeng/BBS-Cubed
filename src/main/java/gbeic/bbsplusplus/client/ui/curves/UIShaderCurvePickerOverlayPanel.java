@@ -44,6 +44,7 @@ public class UIShaderCurvePickerOverlayPanel extends UIOverlayPanel
     private static final String OPTION_PREFIX = "option.";
     private static final String PATH_SEPARATOR = " > ";
 
+    private static final IKey TITLE = L10n.lang("bbspp.ui.shader_curve_picker.title");
     private static final IKey BACK = L10n.lang("bbspp.ui.shader_curve_picker.back");
     private static final IKey BUILT_IN = L10n.lang("bbspp.ui.shader_curve_picker.built_in");
     private static final IKey UNCATEGORIZED = L10n.lang("bbspp.ui.shader_curve_picker.uncategorized");
@@ -63,10 +64,21 @@ public class UIShaderCurvePickerOverlayPanel extends UIOverlayPanel
 
     public UIShaderCurvePickerOverlayPanel(Collection<String> existing, ToggleCallback callback)
     {
-        super(UIKeys.CAMERA_PANELS_PICK_KEY);
+        this(existing, callback, Map.of(
+            ShaderCurves.BRIGHTNESS, UIKeys.CAMERA_PANELS_CURVES_BRIGHTNESS,
+            ShaderCurves.SUN_ROTATION, UIKeys.CAMERA_PANELS_CURVES_SUN_ROTATION,
+            ShaderCurves.WEATHER, UIKeys.CAMERA_PANELS_CURVES_WEATHER,
+            CurveClip.CHROMA_SKY_COLOR, UIKeys.CAMERA_PANELS_CURVES_CHROMA_SKY_COLOR),
+            ShaderCurves.variableMap.keySet());
+    }
+
+    public UIShaderCurvePickerOverlayPanel(Collection<String> existing, ToggleCallback callback,
+        Map<String, IKey> worldCurves, Collection<String> shaderOptions)
+    {
+        super(TITLE);
 
         this.callback = callback;
-        this.root = buildTree();
+        this.root = buildTree(worldCurves, shaderOptions);
         this.allOptions = this.root.collectOptions();
         this.selected = existing == null ? new HashSet<>() : new HashSet<>(existing);
         this.current = this.root;
@@ -91,18 +103,18 @@ public class UIShaderCurvePickerOverlayPanel extends UIOverlayPanel
         void accept(String channelId, boolean selected);
     }
 
-    private static TreeNode buildTree()
+    private static TreeNode buildTree(Map<String, IKey> worldCurves, Collection<String> shaderOptions)
     {
-        TreeNode root = new TreeNode(null, "", UIKeys.CAMERA_PANELS_PICK_KEY.get());
+        TreeNode root = new TreeNode(null, "", TITLE.get());
         Map<String, String> languageMap = SafeShaderLanguageMap.collect();
 
-        for (ShaderCurves.ShaderVariable variable : ShaderCurves.variableMap.values())
+        for (String option : shaderOptions)
         {
-            String channelId = CurveClip.SHADER_CURVES_PREFIX + variable.name;
+            String channelId = CurveClip.SHADER_CURVES_PREFIX + option;
 
-            String path = languageMap.get(OPTION_PREFIX + variable.name);
+            String path = languageMap.get(OPTION_PREFIX + option);
             List<String> groups = new ArrayList<>();
-            String title = variable.name;
+            String title = option;
 
             if (path != null && !path.isBlank())
             {
@@ -120,15 +132,12 @@ public class UIShaderCurvePickerOverlayPanel extends UIOverlayPanel
                 groups.add(UNCATEGORIZED.get());
             }
 
-            addOption(root, groups, title, channelId, variable.name);
+            addOption(root, groups, title, channelId, option);
         }
 
         List<String> builtIn = Collections.singletonList(BUILT_IN.get());
 
-        addBuiltIn(root, builtIn, UIKeys.CAMERA_PANELS_CURVES_BRIGHTNESS, ShaderCurves.BRIGHTNESS);
-        addBuiltIn(root, builtIn, UIKeys.CAMERA_PANELS_CURVES_SUN_ROTATION, ShaderCurves.SUN_ROTATION);
-        addBuiltIn(root, builtIn, UIKeys.CAMERA_PANELS_CURVES_WEATHER, ShaderCurves.WEATHER);
-        addBuiltIn(root, builtIn, UIKeys.CAMERA_PANELS_CURVES_CHROMA_SKY_COLOR, CurveClip.CHROMA_SKY_COLOR);
+        worldCurves.forEach((id, label) -> addBuiltIn(root, builtIn, label, id));
 
         /* 日月偏角与焦点直接注入 Iris，没装 Iris 时不该出现在列表里 */
         boolean hasIrisCurves = IrisCompat.isLoaded();

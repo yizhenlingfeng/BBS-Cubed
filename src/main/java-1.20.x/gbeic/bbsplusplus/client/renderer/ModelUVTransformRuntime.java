@@ -31,6 +31,22 @@ public class ModelUVTransformRuntime
         CURRENT.remove();
     }
 
+    public static void withTransform(Transform transform, Runnable draw)
+    {
+        Transform previous = CURRENT.get();
+        CURRENT.set(transform);
+
+        try
+        {
+            draw.run();
+        }
+        finally
+        {
+            if (previous == null) CURRENT.remove();
+            else CURRENT.set(previous);
+        }
+    }
+
     public static Transform current()
     {
         Transform transform = CURRENT.get();

@@ -154,7 +154,7 @@ public class AudioDropImporter
             {
                 /* 必须经该时间线的工厂创建:客户端注册的实际是 AudioClientClip
                  * 子类,UIClip.FACTORIES 的编辑面板映射也只认它 */
-                Clip created = ((UIClipsInvoker) timeline).bbspp_cml$getFactory().create(Link.bbs("audio"));
+                Clip created = timeline.getFactory().create(Link.bbs("audio"));
 
                 if (!(created instanceof AudioClip clip))
                 {

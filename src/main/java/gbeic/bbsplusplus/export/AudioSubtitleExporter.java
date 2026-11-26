@@ -3,7 +3,6 @@ package gbeic.bbsplusplus.export;
 
 import gbeic.bbsplusplus.settings.ModSettings;
 import mchorse.bbs_mod.camera.clips.misc.AudioClip;
-import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
 
@@ -27,10 +26,16 @@ public class AudioSubtitleExporter
     public static Clips currentCameraClips;
     /** 暂存视频导出的起始刻，用于处理循环选区导出 */
     public static int currentMinTick;
+    public static int currentMaxTick = Integer.MAX_VALUE;
     /** 暂存视频导出的文件名，不包含扩展名 */
     public static String currentMovieName;
 
     public static void export()
+    {
+        export(BbsVideoExport.folder());
+    }
+
+    public static void export(File folder)
     {
         if (!ModSettings.shouldExportAudioSubtitle())
         {
@@ -39,8 +44,9 @@ public class AudioSubtitleExporter
             return;
         }
 
-        if (currentCameraClips == null || currentMovieName == null)
+        if (folder == null || currentCameraClips == null || currentMovieName == null)
         {
+            reset();
             return;
         }
 
@@ -51,7 +57,7 @@ public class AudioSubtitleExporter
             return;
         }
 
-        File srtFile = new File(BBSRendering.getVideoFolder(), currentMovieName + ".srt");
+        File srtFile = new File(folder, currentMovieName + ".srt");
 
         try (PrintWriter writer = new PrintWriter(new OutputStreamWriter(new FileOutputStream(srtFile), StandardCharsets.UTF_8)))
         {
@@ -65,7 +71,13 @@ public class AudioSubtitleExporter
                 }
 
                 int tick = audio.tick.get() - currentMinTick;
+                int bound = currentMaxTick - currentMinTick;
                 int duration = audio.duration.get();
+                if (tick >= bound)
+                {
+                    continue;
+                }
+                duration = Math.min(duration, bound - tick);
 
                 if (tick + duration <= 0)
                 {
@@ -99,6 +111,7 @@ public class AudioSubtitleExporter
         currentCameraClips = null;
         currentMovieName = null;
         currentMinTick = 0;
+        currentMaxTick = Integer.MAX_VALUE;
     }
 
     private static boolean hasAudioClips()

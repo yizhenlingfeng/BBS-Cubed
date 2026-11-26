@@ -2,6 +2,7 @@ package gbeic.bbsplusplus.ui.forms;
 
 import gbeic.bbsplusplus.api.IBbsppAnimation;
 import gbeic.bbsplusplus.settings.ModSettings;
+import gbeic.bbsplusplus.util.AnimationBakeSampling;
 import gbeic.bbsplusplus.util.AnimationBakeSnapshot;
 import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
@@ -376,7 +377,7 @@ public class AnimationFileAutoSyncSupport
                     }
 
                     model.resetPose();
-                    model.apply(this.entity, animation, this.ticks[i], 1F, 0F, false);
+                    AnimationBakeSampling.apply(model, this.entity, animation, this.ticks[i], this.looping);
 
                     Pose pose = AnimationBakeSnapshot.createAnimatedPose(model, animation);
                     Keyframe<Pose> keyframe = new Keyframe<>("", KeyframeFactories.POSE, this.ticks[i], pose);

@@ -10,6 +10,7 @@ import gbeic.bbsplusplus.client.grade.ModelGradeResolver;
 import gbeic.bbsplusplus.forms.FluidForm;
 import gbeic.bbsplusplus.mixin.client.accessor.FilmsAccessor;
 import gbeic.bbsplusplus.simulation.FluidController;
+import gbeic.bbsplusplus.simulation.FluidFormTransforms;
 import gbeic.bbsplusplus.simulation.FluidSimulation;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
@@ -98,7 +99,7 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
     public void renderUIPreview(MatrixStack stack, float angle, float transition, int x1, int y1, int x2, int y2)
     {
         Matrix4f uiMatrix = getUIPreviewMatrix(angle, y1, y2);
-        float scale = this.form.uiScale.get();
+        float scale = FluidFormTransforms.previewScale(this.form);
 
         stack.push();
         MatrixStackUtils.multiply(stack, uiMatrix);
@@ -719,18 +720,9 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
             }
         }
 
-        Matrix4f defaultMatrix = FilmMatrices.getMatrixForRenderWithRotation(entity, 0, 0, 0, transition);
-        Matrix4f targetMatrix = defaultMatrix;
-
-        if (owner != null)
-        {
-            var total = FilmMatrices.getTotalMatrix(owner.getEntities(), this.form.anchor.get(), defaultMatrix, 0, 0, 0, transition, 0);
-
-            if (total != null && total.a != null)
-            {
-                targetMatrix = total.a;
-            }
-        }
+        Matrix4f targetMatrix = owner == null
+            ? FilmMatrices.getMatrixForRenderWithRotation(entity, 0, 0, 0, transition)
+            : FluidFormTransforms.worldMatrix(owner.getEntities(), entity, transition);
 
         Matrix4f formMatrix = null;
         var renderer = FormUtilsClient.getRenderer(this.form);

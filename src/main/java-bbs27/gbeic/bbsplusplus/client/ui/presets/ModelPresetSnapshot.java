@@ -108,7 +108,7 @@ final class ModelPresetSnapshot
                     ? new Constraints(bone.getId(), bone.constraints.get().copy()) : null;
                 case IK -> bone.hasChain() || !bone.joint.get().isFree() ? new IK(bone) : null;
                 case PHYSICS -> bone.hasPhysicsChain() ? new Physics(bone) : null;
-                case POSE -> throw new IllegalArgumentException("Pose snapshots come from the pose editor");
+                case POSE, RIG -> throw new IllegalArgumentException("Pose snapshots come from the pose editor");
             };
             if (capture != null)
             {
@@ -152,7 +152,7 @@ final class ModelPresetSnapshot
             case CONSTRAINTS -> BoneConstraintsIO.write(bones);
             case IK -> BoneIKIO.write(bones);
             case PHYSICS -> BonePhysicsIO.write(bones, new ValueWindControl("wind", wind));
-            case POSE -> throw new IllegalArgumentException("Pose snapshots come from the pose editor");
+            case POSE, RIG -> throw new IllegalArgumentException("Pose snapshots come from the pose editor");
         };
     }
 

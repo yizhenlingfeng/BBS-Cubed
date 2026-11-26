@@ -139,7 +139,7 @@ public class UIToolOverflowPopup extends UIElement
 
         for (FilmToolbarOverflow.Tool tool : FilmToolbarOverflow.getTools(this.preview))
         {
-            if (FilmToolbarOverflow.isHidden(tool.id))
+            if (tool.isEnabled() && FilmToolbarOverflow.isHidden(tool.id))
             {
                 this.add(new MirrorButton(tool));
             }

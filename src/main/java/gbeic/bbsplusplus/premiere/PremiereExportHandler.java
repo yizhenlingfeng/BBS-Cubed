@@ -12,7 +12,6 @@ import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.utils.UIUtils;
-import mchorse.bbs_mod.utils.VideoRecorder;
 import mchorse.bbs_mod.utils.clips.Clips;
 import net.minecraft.client.MinecraftClient;
 import org.slf4j.Logger;
@@ -22,70 +21,16 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 等视频录制结束后,在打包目录内生成 XML/SRT + 独立音频。
- * <p>
- * 视频录制阶段已把 {@code videoExportPath} 指到打包子目录,因此 mp4/log
- * 不会再残留在父目录;结束后恢复原路径。完整打包后再按 BBS 设置
- * 播放提示音 / 打开文件夹,并弹出成功通知。
- */
+/** Writes the Premiere package and reports the export result. */
 public class PremiereExportHandler
 {
     private static final Logger LOGGER = LoggerFactory.getLogger(PremiereExportHandler.class);
     private static final PremiereExportHandler INSTANCE = new PremiereExportHandler();
     private static final Link RENDER_COMPLETE_SOUND = Link.assets("sounds/render_complete.ogg");
 
-    private volatile boolean wasRecording = false;
-    private volatile boolean premiereExportPending = false;
-    private volatile Film pendingFilm;
-    private volatile File pendingPackageDir;
-    private volatile String previousExportPath = "";
-    private volatile boolean prevOpenFolder = false;
-    private volatile boolean prevPlaySound = true;
-    private int tickCount = 0;
-
     public static PremiereExportHandler getInstance()
     {
         return INSTANCE;
-    }
-
-    /**
-     * 开始等待视频录制结束。
-     *
-     * @param packageDir         最终打包目录(同时也是当前视频写出目录)
-     * @param previousExportPath 修改前的 BBS videoExportPath,结束后恢复
-     * @param openFolderAfter    用户原「导出后打开文件夹」设置
-     * @param playSoundAfter     用户原「导出后播放提示音」设置
-     */
-    public void startPremiereExport(Film film, File packageDir, String previousExportPath,
-                                    boolean openFolderAfter, boolean playSoundAfter)
-    {
-        if (ModSettings.premiereExportEnabled == null || !ModSettings.premiereExportEnabled.get())
-        {
-            return;
-        }
-
-        this.premiereExportPending = true;
-        this.pendingFilm = film;
-        this.pendingPackageDir = packageDir;
-        this.previousExportPath = previousExportPath == null ? "" : previousExportPath;
-        this.prevOpenFolder = openFolderAfter;
-        this.prevPlaySound = playSoundAfter;
-        this.wasRecording = false;
-        this.tickCount = 0;
-        LOGGER.info("[premiere] export pending, packageDir={}, previousPath={}, open={}, sound={}",
-            packageDir, this.previousExportPath, openFolderAfter, playSoundAfter);
-    }
-
-    public void cancelPending()
-    {
-        this.premiereExportPending = false;
-        this.pendingFilm = null;
-        this.pendingPackageDir = null;
-        this.wasRecording = false;
-        this.previousExportPath = "";
-        this.prevOpenFolder = false;
-        this.prevPlaySound = true;
     }
 
     /**
@@ -121,70 +66,7 @@ public class PremiereExportHandler
         }
     }
 
-    public void onClientTick()
-    {
-        if (!this.premiereExportPending)
-        {
-            return;
-        }
-
-        this.tickCount++;
-
-        try
-        {
-            VideoRecorder recorder = BBSModClient.getVideoRecorder();
-            boolean isRecording = recorder.isRecording();
-
-            if (this.tickCount % 100 == 0)
-            {
-                LOGGER.info("[premiere] tick #{}: wasRecording={}, isRecording={}",
-                    this.tickCount, this.wasRecording, isRecording);
-            }
-
-            if (this.wasRecording && !isRecording)
-            {
-                LOGGER.info("[premiere] detected video export completion at tick #{}", this.tickCount);
-
-                final Film film = this.pendingFilm;
-                final File packageDir = this.pendingPackageDir;
-                final String restorePath = this.previousExportPath;
-                final boolean openFolder = this.prevOpenFolder;
-                final boolean playSound = this.prevPlaySound;
-
-                this.premiereExportPending = false;
-                this.pendingFilm = null;
-                this.pendingPackageDir = null;
-                this.previousExportPath = "";
-                this.prevOpenFolder = false;
-                this.prevPlaySound = true;
-
-                MinecraftClient.getInstance().execute(() ->
-                {
-                    try
-                    {
-                        PremiereExportActions.restoreExportPath(restorePath);
-                        PremiereExportActions.restoreFeedbackSettings(openFolder, playSound);
-                        this.onExportComplete(film, packageDir, openFolder, playSound);
-                    }
-                    catch (Exception e)
-                    {
-                        LOGGER.error("[premiere] error in onExportComplete", e);
-                        PremiereExportActions.restoreExportPath(restorePath);
-                        PremiereExportActions.restoreFeedbackSettings(openFolder, playSound);
-                        notifyExportResult(false);
-                    }
-                });
-            }
-
-            this.wasRecording = isRecording;
-        }
-        catch (Exception e)
-        {
-            LOGGER.error("[premiere] error in onClientTick", e);
-        }
-    }
-
-    private void onExportComplete(Film film, File packageDir, boolean openFolder, boolean playSound)
+    void onExportComplete(Film film, File packageDir, boolean openFolder, boolean playSound)
     {
         if (film == null)
         {
@@ -307,7 +189,7 @@ public class PremiereExportHandler
         }
     }
 
-    private void notifyExportResult(boolean success)
+    void notifyExportResult(boolean success)
     {
         try
         {

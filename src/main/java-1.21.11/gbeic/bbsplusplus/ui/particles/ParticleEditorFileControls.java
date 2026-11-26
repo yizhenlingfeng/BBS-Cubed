@@ -1,9 +1,8 @@
 package gbeic.bbsplusplus.ui.particles;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import mchorse.bbs_mod.particles.ParticleScheme;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIPromptOverlayPanel;
 import mchorse.bbs_mod.ui.particles.UIParticleSchemePanel;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.Direction;
@@ -40,17 +39,13 @@ public final class ParticleEditorFileControls
             return;
         }
 
-        UIPromptOverlayPanel prompt = new UIPromptOverlayPanel(
-            ParticlePlusUIKeys.SAVE_AS,
-            ParticlePlusUIKeys.SAVE_AS_DESCRIPTION,
-            (filename) -> saveAs(panel, filename)
-        );
         String id = data.getId();
         int slash = id == null ? -1 : id.lastIndexOf('/');
 
-        prompt.text.setText(id == null ? "" : id.substring(slash + 1));
-        prompt.text.filename();
-        UIOverlay.addOverlay(panel.getContext(), prompt);
+        BbsDialogs.openPrompt(panel.getContext(),
+            ParticlePlusUIKeys.SAVE_AS, ParticlePlusUIKeys.SAVE_AS_DESCRIPTION,
+            id == null ? "" : id.substring(slash + 1), true, (filename) -> saveAs(panel, filename)
+        );
     }
 
     private static void saveAs(UIParticleSchemePanel panel, String filename)

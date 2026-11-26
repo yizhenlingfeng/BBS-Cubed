@@ -24,9 +24,7 @@ public final class UIReplayKeyframeEmbedHelper
     {
         try
         {
-            UIFilmPanel film = self.filmPanel;
-
-            if (!(film instanceof IMiniWindowDockHostRef host))
+            if (!(FilmClipOwner.getFilmPanel(self) instanceof IMiniWindowDockHostRef host))
             {
                 return;
             }

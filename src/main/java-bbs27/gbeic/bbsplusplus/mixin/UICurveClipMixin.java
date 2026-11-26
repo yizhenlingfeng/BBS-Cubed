@@ -1,6 +1,7 @@
 package gbeic.bbsplusplus.mixin;
 
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.settings.ModSettings;
 import gbeic.bbsplusplus.client.compat.iris.SafeShaderLanguageMap;
 import gbeic.bbsplusplus.client.compat.iris.ShaderCurveState;
@@ -10,7 +11,6 @@ import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.clips.UICurveClip;
 import mchorse.bbs_mod.ui.framework.UIContext;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.utils.iris.ShaderCurves;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
@@ -61,7 +61,7 @@ public abstract class UICurveClipMixin
             return;
         }
 
-        UIOverlay.addOverlay(context, new UIShaderCurvePickerOverlayPanel(existing, (channelId, selected) ->
+        BbsDialogs.openOverlay(context, new UIShaderCurvePickerOverlayPanel(existing, (channelId, selected) ->
         {
             bbspp$toggleCurveChannel(callback, channelId, selected);
         }), 0.75F, 0.6F);

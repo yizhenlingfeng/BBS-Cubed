@@ -14,12 +14,15 @@ import mchorse.bbs_mod.utils.watchdog.WatchDogEvent;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 public final class ModelPresetReload
 {
-    private static final List<DataManager> MANAGERS = List.of(
-        ModelIKManager.INSTANCE, ModelPhysicsManager.INSTANCE, ModelConstraintsManager.INSTANCE, PoseManager.INSTANCE
-    );
+    private static final List<DataManager> MANAGERS = Stream.of(
+        ModelIKManager.INSTANCE, ModelPhysicsManager.INSTANCE, ModelConstraintsManager.INSTANCE,
+        PoseManager.INSTANCE, RigPresetManager.manager()
+    ).filter(Objects::nonNull).toList();
 
     private ModelPresetReload()
     {}
@@ -65,15 +68,26 @@ public final class ModelPresetReload
             {
                 String group = relative.substring(0, parentEnd);
                 PresetFileWriter.onFileChanged(path,
-                    () -> ((DataManagerAccessor) manager).bbspp$getData().remove(group));
+                    () ->
+                    {
+                        ((DataManagerAccessor) manager).bbspp$getData().remove(group);
+                        RigPresetManager.invalidateList(manager, group);
+                    });
             }
             else if (folderMayHaveChanged)
             {
                 /* The watcher can report a replaced folder without emitting events for its contents. */
                 for (DataManager cachedManager : MANAGERS)
                 {
-                    ((DataManagerAccessor) cachedManager).bbspp$getData().keys()
-                        .removeIf(group -> group.equals(relative) || group.startsWith(relative + "/"));
+                    var groups = ((DataManagerAccessor) cachedManager).bbspp$getData().keys();
+                    for (String group : List.copyOf(groups))
+                    {
+                        if (group.equals(relative) || group.startsWith(relative + "/"))
+                        {
+                            groups.remove(group);
+                            RigPresetManager.invalidateList(cachedManager, group);
+                        }
+                    }
                 }
             }
         }
@@ -111,6 +125,7 @@ public final class ModelPresetReload
             case "physics_presets.json" -> ModelPhysicsManager.INSTANCE;
             case "constraints_presets.json" -> ModelConstraintsManager.INSTANCE;
             case "poses.json" -> PoseManager.INSTANCE;
+            case "rig.json" -> RigPresetManager.manager();
             default -> null;
         };
     }

@@ -2,7 +2,6 @@ package gbeic.bbsplusplus.client.ui.pose;
 
 import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIPoseKeyframeFactory;
 import mchorse.bbs_mod.ui.utils.pose.UIPoseEditor;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
@@ -91,7 +90,7 @@ public final class PoseEditorSelectionSupport
 
         if (factoryEditor != null)
         {
-            UIPoseKeyframeFactory.UIPoseFactoryEditor.apply(factoryEditor.editor(), factoryEditor.keyframe(), bone, writer);
+            factoryEditor.apply(bone, writer);
 
             return;
         }
@@ -143,10 +142,9 @@ public final class PoseEditorSelectionSupport
         }
     }
 
-    /** Pose 关键帧属性面板的 editor / keyframe 携带值（由 Mixin 侧的 Accessor 解出）。 */
-    public record PoseKeyframeEditor(
-        mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes editor,
-        mchorse.bbs_mod.utils.keyframes.Keyframe<Pose> keyframe)
+    @FunctionalInterface
+    public interface PoseKeyframeEditor
     {
+        void apply(String bone, Consumer<PoseTransform> writer);
     }
 }

@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.ui.morphing;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.forms.FormCategories;
 import mchorse.bbs_mod.forms.categories.UserFormCategory;
@@ -10,7 +11,6 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.forms.categories.UIFormCategory;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIConfirmOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIPromptOverlayPanel;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -65,9 +65,10 @@ public class UIBBSPPCategorySidebar extends UIElement
 
             menu.action(Icons.ADD, UIKeys.FORMS_CATEGORIES_CONTEXT_ADD_CATEGORY, () ->
             {
-                UIOverlay.addOverlay(this.getContext(), new UIPromptOverlayPanel(
+                BbsDialogs.openPrompt(this.getContext(),
                     UIKeys.FORMS_CATEGORIES_ADD_CATEGORY_TITLE,
                     UIKeys.FORMS_CATEGORIES_ADD_CATEGORY_DESCRIPTION,
+                    "", false,
                     (str) ->
                     {
                         userForms.addUserCategory(new UserFormCategory(IKey.constant(str), formCategories.preferences.visible(java.util.UUID.randomUUID().toString()), userForms));
@@ -76,7 +77,7 @@ public class UIBBSPPCategorySidebar extends UIElement
                             ((UIBBSPPFormList) this.getParent()).setupForms(formCategories);
                         }
                     }
-                ));
+                );
             });
         });
     }
@@ -205,9 +206,10 @@ public class UIBBSPPCategorySidebar extends UIElement
 
                 menu.action(Icons.ADD, UIKeys.FORMS_CATEGORIES_CONTEXT_ADD_CATEGORY, () ->
                 {
-                    UIOverlay.addOverlay(this.getContext(), new UIPromptOverlayPanel(
+                    BbsDialogs.openPrompt(this.getContext(),
                         UIKeys.FORMS_CATEGORIES_ADD_CATEGORY_TITLE,
                         UIKeys.FORMS_CATEGORIES_ADD_CATEGORY_DESCRIPTION,
+                        "", false,
                         (str) ->
                         {
                             userForms.addUserCategory(new UserFormCategory(IKey.constant(str), formCategories.preferences.visible(java.util.UUID.randomUUID().toString()), userForms));
@@ -216,17 +218,16 @@ public class UIBBSPPCategorySidebar extends UIElement
                                 ((UIBBSPPFormList) UIBBSPPCategorySidebar.this.getParent()).setupForms(formCategories);
                             }
                         }
-                    ));
+                    );
                 });
 
                 if (this.uiCategory != null && this.uiCategory.category instanceof UserFormCategory)
                 {
                     menu.action(Icons.EDIT, UIKeys.FORMS_CATEGORIES_CONTEXT_RENAME_CATEGORY, () ->
                     {
-                        UIPromptOverlayPanel panel = new UIPromptOverlayPanel(
-                            UIKeys.FORMS_CATEGORIES_RENAME_CATEGORY_TITLE,
-                            UIKeys.FORMS_CATEGORIES_RENAME_CATEGORY_DESCRIPTION,
-                            (str) ->
+                        BbsDialogs.openPrompt(this.getContext(),
+                            UIKeys.FORMS_CATEGORIES_RENAME_CATEGORY_TITLE, UIKeys.FORMS_CATEGORIES_RENAME_CATEGORY_DESCRIPTION,
+                            this.uiCategory.category.title.get(), false, (str) ->
                             {
                                 this.uiCategory.category.title = IKey.constant(str);
                                 userForms.writeUserCategories();
@@ -236,8 +237,6 @@ public class UIBBSPPCategorySidebar extends UIElement
                                 }
                             }
                         );
-                        panel.text.setText(this.uiCategory.category.title.get());
-                        UIOverlay.addOverlay(this.getContext(), panel);
                     });
 
                     menu.action(Icons.TRASH, UIKeys.FORMS_CATEGORIES_CONTEXT_REMOVE_CATEGORY, () ->

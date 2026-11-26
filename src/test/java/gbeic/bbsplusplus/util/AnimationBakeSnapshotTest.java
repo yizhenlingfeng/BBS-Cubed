@@ -56,7 +56,7 @@ class AnimationBakeSnapshotTest
         Animation source = GeoAnimationParser.parse(parser, "test", animation("90"));
         Animation copy = AnimationBakeSnapshot.copyAnimation(source, parser);
 
-        copyModel.apply(null, copy, 0F, 1F, 0F, false);
+        AnimationBakeSampling.apply(copyModel, null, copy, 0F, false);
         Pose pose = AnimationBakeSnapshot.createAnimatedPose(copyModel, copy);
 
         assertEquals(90F, pose.get("body").rotate.x, 0.0001);

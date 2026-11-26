@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.mixin.client;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.ui.film.replays.ExportUIKeys;
 import gbeic.bbsplusplus.ui.film.replays.overlays.UIExportAnimationOverlayPanel;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
@@ -14,9 +15,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.graphs.IUIKeyframeGraph;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
-import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -27,7 +26,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Consumer;
 
 /**
  * 给 pose 轨道的右键菜单追加"导出为动画"入口:构造 TAIL 再调一次
@@ -45,7 +43,7 @@ import java.util.function.Consumer;
 public abstract class UIKeyframesExportMenuMixin
 {
     @Inject(method = "<init>", at = @At("TAIL"), remap = false)
-    private void bbspp_cml$registerExportMenu(Consumer<Keyframe> callback, CallbackInfo ci)
+    private void bbspp_cml$registerExportMenu(CallbackInfo ci)
     {
         UIKeyframes self = (UIKeyframes) (Object) this;
 
@@ -88,7 +86,7 @@ public abstract class UIKeyframesExportMenuMixin
 
                     menu.action(Icons.UPLOAD, ExportUIKeys.CONTEXT_EXPORT, () ->
                     {
-                        UIOverlay.addOverlay(self.getContext(), new UIExportAnimationOverlayPanel(modelForm, sheet,
+                        BbsDialogs.openOverlay(self.getContext(), new UIExportAnimationOverlayPanel(modelForm, sheet,
                             this.bbspp_cml$getReplayProperties(self)), 240, 250);
                     });
                 }
@@ -146,7 +144,7 @@ public abstract class UIKeyframesExportMenuMixin
             {
                 menu.action(Icons.UPLOAD, ExportUIKeys.CONTEXT_EXPORT, () ->
                 {
-                    UIOverlay.addOverlay(self.getContext(), new UIExportAnimationOverlayPanel(modelForm, boneSheets,
+                    BbsDialogs.openOverlay(self.getContext(), new UIExportAnimationOverlayPanel(modelForm, boneSheets,
                         this.bbspp_cml$getReplayProperties(self)), 240, 250);
                 });
             }

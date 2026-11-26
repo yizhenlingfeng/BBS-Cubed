@@ -1,6 +1,8 @@
 package gbeic.bbsplusplus.mixin;
 
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.settings.values.ui.ValueTrackStyles;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import gbeic.bbsplusplus.KeyframeLocalizer;
@@ -50,6 +52,11 @@ public class UIKeyframeSheetMixin
     {
         UIKeyframeSheet sheet = (UIKeyframeSheet) (Object) this;
 
+        ValueTrackStyles.Style userStyle = BBSSettings.trackStyles == null
+            ? null : BBSSettings.trackStyles.getStyle(sheet.getFilterKey());
+        IKey nativeTitle = sheet.title;
+        int nativeColor = sheet.color;
+
         /* 通用中文轨道名。以 channel id 为键：旧版传的是 IKey.constant 的实参
            （getTrackName(channel.getId())，即末段名），这里传完整 id，
            KeyframeLocalizer 自己会拆出 path/ 前缀，覆盖面更广。
@@ -69,6 +76,12 @@ public class UIKeyframeSheetMixin
 
         /* BBS++ / VFX 形态专属的轨道名、颜色与图标，放在后面以便覆盖上面的通用结果 */
         KeyframeTrackStyle.apply(sheet);
+
+        if (userStyle != null)
+        {
+            if (!userStyle.name.isEmpty()) sheet.title = nativeTitle;
+            if (userStyle.color != null) sheet.color = nativeColor;
+        }
     }
 
     /**

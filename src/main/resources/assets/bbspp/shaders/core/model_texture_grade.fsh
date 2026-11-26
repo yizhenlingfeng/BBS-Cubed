@@ -13,6 +13,7 @@ uniform vec4 GlintColor;
 uniform float FogStart;
 uniform float FogEnd;
 uniform vec4 FogColor;
+uniform int PassMode;
 
 in float vertexDistance;
 in vec4 vertexColor;
@@ -88,6 +89,12 @@ void main()
     color.rgb = mix(color.rgb, recolored, clamp(TextureTint.a, 0.0, 1.0));
 
     color *= vertexColor * ColorModulator;
+
+    /* Match BBS's opaque and deferred translucent passes. */
+    if ((PassMode == 1 && color.a < 0.999) || (PassMode == 2 && color.a >= 0.999))
+    {
+        discard;
+    }
 
     /* White is a material blend, so the original form color remains compatible. */
     color.rgb = mix(color.rgb, vec3(1.0), clamp(TextureWhiten, 0.0, 1.0));

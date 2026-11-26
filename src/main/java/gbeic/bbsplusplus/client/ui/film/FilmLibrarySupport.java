@@ -1,6 +1,7 @@
 package gbeic.bbsplusplus.client.ui.film;
 
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.settings.ModSettings;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
@@ -11,7 +12,6 @@ import mchorse.bbs_mod.ui.dashboard.panels.UIDataDashboardPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIConfirmOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIPromptOverlayPanel;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.utils.DataPath;
 import mchorse.bbs_mod.utils.NaturalOrderComparator;
@@ -308,16 +308,10 @@ public class FilmLibrarySupport
             return;
         }
 
-        UIPromptOverlayPanel overlay = new UIPromptOverlayPanel(
-            UIKeys.GENERAL_RENAME,
-            UIKeys.PANELS_MODALS_RENAME,
-            (name) -> this.renameFilmNow(film, name)
+        BbsDialogs.openPrompt(context,
+            UIKeys.GENERAL_RENAME, UIKeys.PANELS_MODALS_RENAME,
+            film.getLast(), true, (name) -> this.renameFilmNow(film, name)
         );
-
-        overlay.text.setText(film.getLast());
-        overlay.text.filename();
-
-        UIOverlay.addOverlay(context, overlay);
     }
 
     private void renameFilmNow(DataPath film, String name)
@@ -414,15 +408,10 @@ public class FilmLibrarySupport
             return;
         }
 
-        UIPromptOverlayPanel overlay = new UIPromptOverlayPanel(
-            UIKeys.PANELS_MODALS_ADD_FOLDER_TITLE,
-            UIKeys.PANELS_MODALS_ADD_FOLDER,
-            (name) -> this.createFolderNow(folder, name)
+        BbsDialogs.openPrompt(context,
+            UIKeys.PANELS_MODALS_ADD_FOLDER_TITLE, UIKeys.PANELS_MODALS_ADD_FOLDER,
+            "", true, (name) -> this.createFolderNow(folder, name)
         );
-
-        overlay.text.filename();
-
-        UIOverlay.addOverlay(context, overlay);
     }
 
     private void createFolderNow(DataPath folder, String name)
@@ -465,16 +454,10 @@ public class FilmLibrarySupport
             return;
         }
 
-        UIPromptOverlayPanel overlay = new UIPromptOverlayPanel(
-            UIKeys.PANELS_MODALS_RENAME_FOLDER_TITLE,
-            UIKeys.PANELS_MODALS_RENAME_FOLDER,
-            (name) -> this.renameFolderNow(folder, name)
+        BbsDialogs.openPrompt(context,
+            UIKeys.PANELS_MODALS_RENAME_FOLDER_TITLE, UIKeys.PANELS_MODALS_RENAME_FOLDER,
+            folder.getLast(), true, (name) -> this.renameFolderNow(folder, name)
         );
-
-        overlay.text.setText(folder.getLast());
-        overlay.text.filename();
-
-        UIOverlay.addOverlay(context, overlay);
     }
 
     private void renameFolderNow(DataPath folder, String name)

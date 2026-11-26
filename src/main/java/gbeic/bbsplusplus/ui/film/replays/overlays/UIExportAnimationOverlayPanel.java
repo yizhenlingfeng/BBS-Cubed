@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.ui.film.replays.overlays;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import com.google.gson.JsonObject;
 import gbeic.bbsplusplus.ui.film.replays.ExportUIKeys;
 import gbeic.bbsplusplus.util.AnimationFileOperations;
@@ -32,7 +33,6 @@ import mchorse.bbs_mod.ui.framework.elements.overlay.UIConfirmOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIMessageOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIPromptOverlayPanel;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -401,36 +401,34 @@ public class UIExportAnimationOverlayPanel extends UIOverlayPanel
             return;
         }
 
-        UIPromptOverlayPanel panel = new UIPromptOverlayPanel(UIKeys.GENERAL_RENAME, UIKeys.PANELS_MODALS_RENAME, (newName) ->
-        {
-            newName = newName.trim();
-
-            if (newName.isEmpty() || newName.equals(row.animation))
+        BbsDialogs.openPrompt(this.getContext(),
+            UIKeys.GENERAL_RENAME, UIKeys.PANELS_MODALS_RENAME,
+            row.animation, false, (newName) ->
             {
-                return;
-            }
+                newName = newName.trim();
 
-            try
-            {
-                AnimationFileOperations.renameAnimation(this.fileOf(row.file), row.animation, newName);
-
-                if (this.animationName.getText().equals(row.animation))
+                if (newName.isEmpty() || newName.equals(row.animation))
                 {
-                    this.animationName.setText(newName);
+                    return;
                 }
 
-                row.file.expanded = true;
-                this.refresh(row.file, newName);
-            }
-            catch (Exception e)
-            {
-                this.error(e);
-            }
-        });
+                try
+                {
+                    AnimationFileOperations.renameAnimation(this.fileOf(row.file), row.animation, newName);
 
-        panel.text.setText(row.animation);
+                    if (this.animationName.getText().equals(row.animation))
+                    {
+                        this.animationName.setText(newName);
+                    }
 
-        UIOverlay.addOverlay(this.getContext(), panel);
+                    row.file.expanded = true;
+                    this.refresh(row.file, newName);
+                }
+                catch (Exception e)
+                {
+                    this.error(e);
+                }
+            });
     }
 
     private void removeAnimation()

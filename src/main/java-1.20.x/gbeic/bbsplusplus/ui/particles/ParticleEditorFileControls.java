@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.ui.particles;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.particles.ParticleMaterial;
 import mchorse.bbs_mod.particles.ParticleScheme;
@@ -10,8 +11,6 @@ import mchorse.bbs_mod.ui.film.utils.undo.UIUndoHistoryOverlay;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIPromptOverlayPanel;
 import mchorse.bbs_mod.ui.particles.UIParticleSchemePanel;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -181,7 +180,7 @@ public final class ParticleEditorFileControls extends UIElement
 
         if (this.trackedScheme != null)
         {
-            UIOverlay.addOverlay(
+            BbsDialogs.openOverlay(
                 this.panel.getContext(),
                 new UIUndoHistoryOverlay(
                     ParticlePlusUIKeys.HISTORY_TITLE,
@@ -204,17 +203,13 @@ public final class ParticleEditorFileControls extends UIElement
             return;
         }
 
-        UIPromptOverlayPanel prompt = new UIPromptOverlayPanel(
-            ParticlePlusUIKeys.SAVE_AS,
-            ParticlePlusUIKeys.SAVE_AS_DESCRIPTION,
-            this::saveAs
-        );
         String id = data.getId();
         int slash = id == null ? -1 : id.lastIndexOf('/');
 
-        prompt.text.setText(id == null ? "" : id.substring(slash + 1));
-        prompt.text.filename();
-        UIOverlay.addOverlay(this.panel.getContext(), prompt);
+        BbsDialogs.openPrompt(this.panel.getContext(),
+            ParticlePlusUIKeys.SAVE_AS, ParticlePlusUIKeys.SAVE_AS_DESCRIPTION,
+            id == null ? "" : id.substring(slash + 1), true, this::saveAs
+        );
     }
 
     private void saveAs(String filename)

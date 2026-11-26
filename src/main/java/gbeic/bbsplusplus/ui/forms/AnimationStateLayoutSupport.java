@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.ui.forms;
 
+import gbeic.bbsplusplus.client.ui.keyframes.BbsKeyframeSelection;
 import gbeic.bbsplusplus.api.TransparentDockLayout;
 import gbeic.bbsplusplus.ui.miniwindow.IMiniWindowDockHost;
 import mchorse.bbs_mod.BBSSettings;
@@ -386,7 +387,7 @@ public class AnimationStateLayoutSupport
             return;
         }
 
-        Keyframe<?> keyframe = poseFactory.getKeyframe();
+        Keyframe<?> keyframe = BbsKeyframeSelection.poseKeyframe(editor, poseFactory);
         UIKeyframeSheet sheet = editor.view.getGraph().getSheet(keyframe);
 
         if (keyframe == null || sheet == null)

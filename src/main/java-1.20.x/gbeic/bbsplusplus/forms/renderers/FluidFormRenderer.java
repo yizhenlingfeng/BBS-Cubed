@@ -18,6 +18,7 @@ import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.resources.Link;
 import gbeic.bbsplusplus.simulation.FluidController;
+import gbeic.bbsplusplus.simulation.FluidFormTransforms;
 import gbeic.bbsplusplus.simulation.FluidSimulation;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -68,7 +69,7 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
         MatrixStackUtils.multiply(stack, uiMatrix);
         stack.translate(0F, 0.5F, 0F); /* Center it a bit */
         
-        float scale = this.form.uiScale.get();
+        float scale = FluidFormTransforms.previewScale(this.form);
         stack.scale(scale, scale, scale);
 
         /* Shading fix for UI */
@@ -721,18 +722,9 @@ public class FluidFormRenderer extends FormRenderer<FluidForm> implements ITicka
             }
         }
 
-        Matrix4f defaultMatrix = FilmMatrices.getMatrixForRenderWithRotation(entity, 0, 0, 0, transition);
-        Matrix4f targetMatrix = defaultMatrix;
-
-        if (owner != null)
-        {
-            var total = FilmMatrices.getTotalMatrix(owner.getEntities(), this.form.anchor.get(), defaultMatrix, 0, 0, 0, transition, 0);
-
-            if (total != null && total.a != null)
-            {
-                targetMatrix = total.a;
-            }
-        }
+        Matrix4f targetMatrix = owner == null
+            ? FilmMatrices.getMatrixForRenderWithRotation(entity, 0, 0, 0, transition)
+            : FluidFormTransforms.worldMatrix(owner.getEntities(), entity, transition);
 
         Matrix4f formMatrix = null;
         var renderer = FormUtilsClient.getRenderer(this.form);

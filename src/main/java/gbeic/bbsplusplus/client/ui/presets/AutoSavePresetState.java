@@ -37,7 +37,8 @@ public final class AutoSavePresetState
         IK(ModelIKManager.INSTANCE),
         PHYSICS(ModelPhysicsManager.INSTANCE),
         CONSTRAINTS(ModelConstraintsManager.INSTANCE),
-        POSE(PoseManager.INSTANCE);
+        POSE(PoseManager.INSTANCE),
+        RIG(RigPresetManager.manager());
 
         public final DataManager manager;
 
@@ -123,7 +124,7 @@ public final class AutoSavePresetState
     {
         for (Kind kind : Kind.values())
         {
-            if (kind.manager == manager)
+            if (manager != null && kind.manager == manager)
             {
                 return kind;
             }
@@ -191,9 +192,15 @@ public final class AutoSavePresetState
         return target == null ? null : target.name;
     }
 
+    public static boolean canBind(Scope scope, Kind kind, String name)
+    {
+        return scope != null && kind.manager != null && name != null && !name.isEmpty()
+            && RigPresetManager.canBind(kind.manager, scope.group, name);
+    }
+
     public static void bind(Scope scope, Kind kind, String name)
     {
-        if (scope == null || name == null || name.isEmpty() || name.equals(targetName(scope, kind)))
+        if (!canBind(scope, kind, name) || name.equals(targetName(scope, kind)))
         {
             return;
         }
@@ -414,5 +421,6 @@ public final class AutoSavePresetState
         {
             currentCache.put(name, group);
         }
+        RigPresetManager.invalidateList(target.kind.manager, name);
     }
 }

@@ -1,12 +1,12 @@
 package gbeic.bbsplusplus.mixin.client;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.ui.particles.UIParticleSchemeCollisionAppearanceSection;
 import gbeic.bbsplusplus.ui.particles.UIParticleSchemeCollisionTintingSection;
 import gbeic.bbsplusplus.ui.particles.ParticleEditorFileControls;
 import gbeic.bbsplusplus.ui.particles.UIParticleSchemeMorphSection;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.framework.elements.UIScrollView;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.particles.UIParticleSchemePanel;
 import mchorse.bbs_mod.ui.particles.sections.UIParticleSchemeSection;
 import net.fabricmc.api.EnvType;
@@ -43,7 +43,7 @@ public class UIParticleSchemePanelMixin
         this.appearanceView.add(collisionAppearance);
         this.sections.add(collisionTinting);
         this.appearanceView.add(collisionTinting);
-        panel.openOverlay.callback = (button) -> UIOverlay.addOverlay(panel.getContext(), panel.overlay, 200, 0.9F);
+        panel.openOverlay.callback = (button) -> BbsDialogs.openOverlay(panel.getContext(), panel.overlay, 200, 0.9F);
         ParticleEditorFileControls.attach(panel);
     }
 }

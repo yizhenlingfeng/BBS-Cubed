@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.mixin;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.client.ui.film.replays.IReplayDragSnapshot;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
@@ -11,8 +12,6 @@ import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.replays.ReplayListEntry;
 import mchorse.bbs_mod.ui.film.replays.UIReplayList;
 import mchorse.bbs_mod.ui.framework.UIContext;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIPromptOverlayPanel;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -236,15 +235,10 @@ public abstract class UIReplayListCategoryMixin implements IReplayDragSnapshot
             return;
         }
 
-        UIPromptOverlayPanel panel = new UIPromptOverlayPanel(
-            BBSPP_RENAME_CATEGORY_TITLE,
-            BBSPP_RENAME_CATEGORY_DESCRIPTION,
-            (text) -> this.bbspp$renameCategory(category, text)
+        BbsDialogs.openPrompt(((UIReplayList) (Object) this).getContext(),
+            BBSPP_RENAME_CATEGORY_TITLE, BBSPP_RENAME_CATEGORY_DESCRIPTION,
+            category, false, (text) -> this.bbspp$renameCategory(category, text)
         );
-
-        panel.text.setText(category);
-
-        UIOverlay.addOverlay(((UIReplayList) (Object) this).getContext(), panel);
     }
 
     @Unique

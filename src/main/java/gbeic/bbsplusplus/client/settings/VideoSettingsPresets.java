@@ -1,10 +1,10 @@
 package gbeic.bbsplusplus.client.settings;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.ui.framework.UIContext;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.utils.presets.UICopyPasteController;
 import mchorse.bbs_mod.utils.presets.PresetManager;
 
@@ -57,7 +57,7 @@ public final class VideoSettingsPresets
             controller, context.mouseX, context.mouseY
         );
 
-        UIOverlay.addOverlay(context, panel, 240, 0.5F);
+        BbsDialogs.openOverlay(context, panel, 240, 0.5F);
     }
 
     /**

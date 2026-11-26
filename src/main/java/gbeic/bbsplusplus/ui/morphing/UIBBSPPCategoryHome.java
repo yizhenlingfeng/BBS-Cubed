@@ -1,10 +1,10 @@
 package gbeic.bbsplusplus.ui.morphing;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UIScrollView;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Colors;
@@ -108,7 +108,7 @@ public class UIBBSPPCategoryHome extends UIScrollView
                     }
                 );
 
-                UIOverlay.addOverlay(this.getContext(), panel, 430, 320);
+                BbsDialogs.openOverlay(this.getContext(), panel, 430, 320);
             }));
         }
         

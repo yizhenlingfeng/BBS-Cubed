@@ -71,7 +71,6 @@
         "UIParticleSchemeGeneralSectionMixin",
         "UIParticleSchemePanelMixin",
         "UIPoseEditorMixin",
-        "UIPoseFactoryEditorAccessor",
         "UIPoseKeyframeFactoryMixin",
         "UIPropTransformMixin",
         "UIReplaysEditorEmbedMixin",

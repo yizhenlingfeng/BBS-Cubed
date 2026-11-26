@@ -18,10 +18,7 @@ import java.util.List;
 public abstract class UIKeyframesMixin
 {
     @Inject(method = "<init>", at = @At("TAIL"), remap = false)
-    private void bbspp_cml$registerColumnSelectionKey(
-        java.util.function.Consumer<Keyframe> callback,
-        CallbackInfo ci
-    )
+    private void bbspp_cml$registerColumnSelectionKey(CallbackInfo ci)
     {
         UIKeyframes self = (UIKeyframes) (Object) this;
 

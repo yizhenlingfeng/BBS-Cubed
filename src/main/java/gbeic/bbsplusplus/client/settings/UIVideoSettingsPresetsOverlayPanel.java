@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.client.settings;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -10,7 +11,6 @@ import mchorse.bbs_mod.ui.framework.elements.input.list.UISearchList;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIConfirmOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIListOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIPromptOverlayPanel;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -107,10 +107,9 @@ public class UIVideoSettingsPresetsOverlayPanel extends UIListOverlayPanel
             return;
         }
 
-        UIPromptOverlayPanel pane = new UIPromptOverlayPanel(
-            UIKeys.PRESETS_SAVE_TITLE,
-            UIKeys.PRESETS_SAVE_DESCRIPTION,
-            (name) ->
+        BbsDialogs.openPrompt(this.getContext(),
+            UIKeys.PRESETS_SAVE_TITLE, UIKeys.PRESETS_SAVE_DESCRIPTION,
+            "", true, (name) ->
             {
                 String normalized = VideoSettingsPresets.normalizeName(name);
 
@@ -121,17 +120,13 @@ public class UIVideoSettingsPresetsOverlayPanel extends UIListOverlayPanel
                 }
             }
         );
-
-        pane.text.filename();
-        UIOverlay.addOverlay(this.getContext(), pane);
     }
 
     private void renamePreset(String id, String currentName)
     {
-        UIPromptOverlayPanel pane = new UIPromptOverlayPanel(
-            L10n.lang("bbspp.ui.video_settings.presets.rename"),
-            L10n.lang("bbspp.ui.video_settings.presets.rename_description"),
-            (name) ->
+        BbsDialogs.openPrompt(this.getContext(),
+            L10n.lang("bbspp.ui.video_settings.presets.rename"), L10n.lang("bbspp.ui.video_settings.presets.rename_description"),
+            currentName, true, (name) ->
             {
                 String normalized = VideoSettingsPresets.normalizeName(name);
 
@@ -144,10 +139,6 @@ public class UIVideoSettingsPresetsOverlayPanel extends UIListOverlayPanel
                 }
             }
         );
-
-        pane.text.setText(currentName);
-        pane.text.filename();
-        UIOverlay.addOverlay(this.getContext(), pane);
     }
 
     private void deletePreset(String id, String currentName)

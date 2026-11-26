@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.ui.forms;
 
+import gbeic.bbsplusplus.client.ui.keyframes.BbsKeyframeSelection;
 import gbeic.bbsplusplus.api.AnimationStateLayoutHost;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.ik.ModelIKRuntime;
@@ -114,7 +115,7 @@ public class AnimationStateEditorSupport
                 return;
             }
 
-            UIKeyframeSheet sheet = view.getGraph().getSheet(this.editor.getContext().mouseY);
+            UIKeyframeSheet sheet = BbsKeyframeSelection.sheetAt(view, this.editor.getContext());
             ModelForm rootModel = this.editor.form instanceof ModelForm modelForm ? modelForm : null;
             ModelForm poseModel = this.getPoseModelForm(sheet);
 

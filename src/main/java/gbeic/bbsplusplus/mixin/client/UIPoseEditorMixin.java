@@ -13,12 +13,12 @@ import gbeic.bbsplusplus.client.ui.outline.UIOutlineColorControl;
 import gbeic.bbsplusplus.client.ui.outline.UIOutlineGradientEditor;
 import gbeic.bbsplusplus.client.ui.pose.PoseBoneHierarchyWriter;
 import gbeic.bbsplusplus.client.ui.pose.PoseEditorSelectionSupport;
+import gbeic.bbsplusplus.client.ui.pose.PoseFactoryEdits;
 import gbeic.bbsplusplus.settings.ModSettings;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
-import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIModelPoseEditor;
@@ -47,7 +47,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -582,16 +581,14 @@ public abstract class UIPoseEditorMixin extends UIElement implements PickTexture
             : null;
     }
 
-    /** 取 Pose 关键帧属性面板的 editor/keyframe；宿主不是该面板时返回 null。Accessor 强转留在 Mixin 内。 */
     @Unique
     private PoseEditorSelectionSupport.PoseKeyframeEditor bbspp_cml$factoryEditorOf(UIPoseEditor self)
     {
         if (self instanceof UIPoseKeyframeFactory.UIPoseFactoryEditor)
         {
-            UIPoseFactoryEditorAccessor accessor = (UIPoseFactoryEditorAccessor) self;
+            PoseFactoryEdits accessor = (PoseFactoryEdits) self;
 
-            return new PoseEditorSelectionSupport.PoseKeyframeEditor(
-                accessor.bbspp_cml$getEditor(), accessor.bbspp_cml$getKeyframe());
+            return accessor::bbspp$apply;
         }
 
         return null;

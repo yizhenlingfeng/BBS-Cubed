@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.premiere;
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.settings.ModSettings;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
@@ -19,6 +20,7 @@ import java.io.File;
 public final class PremiereExportActions
 {
     private static final Logger LOGGER = LoggerFactory.getLogger(PremiereExportActions.class);
+    private static final PremiereExportTracking TRACKING = new PremiereExportTracking();
 
     private PremiereExportActions()
     {}
@@ -55,7 +57,7 @@ public final class PremiereExportActions
 
         UIPremiereExportOverlayPanel dialog = new UIPremiereExportOverlayPanel();
         /* 对齐「导出为动画」的窄面板 */
-        UIOverlay.addOverlay(filmPanel.getContext(), dialog, 240, 130);
+        BbsDialogs.openOverlay(filmPanel.getContext(), dialog, 240, 130);
 
         dialog.onClose((event) ->
         {
@@ -108,7 +110,7 @@ public final class PremiereExportActions
                 int duration = filmPanel.getData().camera.calculateDuration();
                 UIFilmPanel.applyExportSizeToBBS();
 
-                PremiereExportHandler.getInstance().startPremiereExport(
+                TRACKING.start(
                     filmPanel.getData(), packageDir, restorePath, prevOpenFolder, prevPlaySound);
 
                 BBSRendering.scheduleAfterNextExportFrame(() ->
@@ -124,7 +126,7 @@ public final class PremiereExportActions
                 LOGGER.error("[premiere] failed to start video export", e);
                 restoreExportPath(restorePath != null ? restorePath : previousExportPath);
                 restoreFeedbackSettings(prevOpenFolder, prevPlaySound);
-                PremiereExportHandler.getInstance().cancelPending();
+                TRACKING.cancel();
             }
         });
     }

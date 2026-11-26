@@ -1,6 +1,7 @@
 package gbeic.bbsplusplus.client.ui.utils;
 
 
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.settings.ModSettings;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
@@ -10,7 +11,6 @@ import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -161,11 +161,11 @@ public class UIEffectPicker
 
         if (UIResizableEffectPickerPanel.hasSavedSize())
         {
-            UIOverlay.addOverlay(context, panel, UIResizableEffectPickerPanel.getSavedWidth(), UIResizableEffectPickerPanel.getSavedHeight());
+            BbsDialogs.openOverlay(context, panel, UIResizableEffectPickerPanel.getSavedWidth(), UIResizableEffectPickerPanel.getSavedHeight());
         }
         else
         {
-            UIOverlay.addOverlay(context, panel, 0.5F, 0.7F);
+            BbsDialogs.openOverlay(context, panel, 0.5F, 0.7F);
         }
     }
 

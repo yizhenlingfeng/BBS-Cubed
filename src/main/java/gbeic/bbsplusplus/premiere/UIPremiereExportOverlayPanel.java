@@ -1,7 +1,7 @@
 package gbeic.bbsplusplus.premiere;
 
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.client.BBSRendering;
+import gbeic.bbsplusplus.export.BbsVideoExport;
 import mchorse.bbs_mod.ui.framework.elements.UIScrollView;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
@@ -35,7 +35,7 @@ public class UIPremiereExportOverlayPanel extends UIOverlayPanel
         {
             try
             {
-                defaultPath = BBSRendering.getVideoFolder().getAbsolutePath();
+                defaultPath = BbsVideoExport.folder().getAbsolutePath();
             }
             catch (Exception e)
             {

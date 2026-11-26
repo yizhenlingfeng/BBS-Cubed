@@ -1,5 +1,7 @@
 package gbeic.bbsplusplus.mixin.client;
 
+import gbeic.bbsplusplus.client.ui.keyframes.BbsKeyframeSelection;
+import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.client.ui.film.TrackDragHost;
 import gbeic.bbsplusplus.client.ui.film.TrackOrderStore;
 import mchorse.bbs_mod.cubic.ModelInstance;
@@ -22,7 +24,6 @@ import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.graphs.IUIKeyframeGraph;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.graphs.UIKeyframeDopeSheet;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.utils.UITimelineCategoryBar;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.Direction;
@@ -77,8 +78,7 @@ public abstract class UIReplaysEditorMixin
                 return;
             }
 
-            int mouseY = editor.getContext().mouseY;
-            UIKeyframeSheet sheet = editor.view.getGraph().getSheet(mouseY);
+            UIKeyframeSheet sheet = BbsKeyframeSelection.sheetAt(editor.view, editor.getContext());
 
             if (sheet == null
                 || sheet.channel.getFactory() != KeyframeFactories.POSE
@@ -106,7 +106,7 @@ public abstract class UIReplaysEditorMixin
 
             menu.action(Icons.POSE, UIKeys.FILM_REPLAY_CONTEXT_ANIMATION_TO_KEYFRAMES, () ->
             {
-                UIOverlay.addOverlay(
+                BbsDialogs.openOverlay(
                     editor.getContext(),
                     new UIAnimationToPoseOverlayPanel(
                         (animationKey, onlyKeyframes, length, step) ->

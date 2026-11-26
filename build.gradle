@@ -318,6 +318,9 @@ if (targetMc == "1.21.11") {
     ]
 }
 
+// BBS 小版本适配按所选编译依赖互斥，独立于 Minecraft 源码集。
+sourceSets.main.java.srcDir(useBbs28 ? "src/main/java-bbs28" : "src/main/java-bbs27")
+
 // 按版本分离的同名源码（同一 FQN，靠 source dir 互斥）：
 // - src/main/java-1.20.x  下是 1.20.1 / 1.20.4 版本（旧立即模式 API）
 // - src/main/java-1.21.11 下是 1.21 RenderPipeline API 移植版
@@ -357,8 +360,16 @@ def modMetadata = [
         bbs_version_range: bbsVersionRange,
         bbs_api_minimum: bbsApiMinimum
 ]
-def excludedMixinClasses = sourceSets.main.java.excludes
-        .findAll { it.contains("/mixin/") && it.endsWith(".java") }
+def excludedMixinPaths = sourceSets.main.java.excludes.findAll { it.endsWith(".java") }.toSet()
+def inactiveBbsSources = file(useBbs28 ? "src/main/java-bbs27" : "src/main/java-bbs28")
+def activeBbsSources = file(useBbs28 ? "src/main/java-bbs28" : "src/main/java-bbs27")
+fileTree(inactiveBbsSources).matching { include "**/mixin/**/*.java" }.each { inactiveSource ->
+    def relative = inactiveBbsSources.toPath().relativize(inactiveSource.toPath())
+    if (!activeBbsSources.toPath().resolve(relative).toFile().isFile()) {
+        excludedMixinPaths.add(relative.toString().replace('\\', '/'))
+    }
+}
+def excludedMixinClasses = excludedMixinPaths
         .collect { it.substring(0, it.length() - ".java".length()).replace('/', '.') }
         .sort()
 
@@ -398,10 +409,12 @@ processResources {
                 from shaderOverrides
                 into output
             }
+        }
 
+        if (!excludedMixinClasses.isEmpty() || targetMc == "1.21.11") {
             fileTree(output).matching { include "*.mixins.json" }.each { configFile ->
                 def config = parser.parse(configFile, "UTF-8")
-                if (config.compatibilityLevel == "JAVA_17") {
+                if (targetMc == "1.21.11" && config.compatibilityLevel == "JAVA_17") {
                     config.compatibilityLevel = "JAVA_21"
                 }
 
@@ -415,7 +428,9 @@ processResources {
 
                 writeJson(configFile, config)
             }
-        } else {
+        }
+
+        if (targetMc != "1.21.11") {
             File metadataFile = new File(output, "fabric.mod.json")
             def metadata = parser.parse(metadataFile, "UTF-8")
             metadata.mixins.remove(mixin12111Config)

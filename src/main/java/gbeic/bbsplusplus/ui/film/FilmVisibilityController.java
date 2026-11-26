@@ -132,9 +132,10 @@ public final class FilmVisibilityController
     {
         ik = visible;
 
-        if (BBSSettings.ikDebug != null)
+        var setting = FilmRigDebug.setting();
+        if (setting != null)
         {
-            BBSSettings.ikDebug.enabled.set(visible);
+            setting.set(visible);
         }
     }
 
@@ -191,9 +192,10 @@ public final class FilmVisibilityController
 
     private static void syncIkState()
     {
-        if (BBSSettings.ikDebug != null)
+        var setting = FilmRigDebug.setting();
+        if (setting != null)
         {
-            ik = BBSSettings.ikDebug.enabled.get();
+            ik = setting.get();
         }
     }
 

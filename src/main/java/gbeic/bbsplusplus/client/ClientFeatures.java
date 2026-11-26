@@ -10,7 +10,6 @@ import gbeic.bbsplusplus.forms.renderers.FluidFormRenderer;
 import gbeic.bbsplusplus.forms.renderers.IconPlaceholderFormRenderer;
 import gbeic.bbsplusplus.forms.renderers.UnknownFormRenderer;
 import gbeic.bbsplusplus.particles.ParticlePlusClient;
-import gbeic.bbsplusplus.premiere.PremiereExportHandler;
 import gbeic.bbsplusplus.settings.ValueSectionHeader;
 import gbeic.bbsplusplus.ui.film.clips.UICinematicClip;
 import gbeic.bbsplusplus.ui.film.clips.UIHotbarClip;
@@ -31,7 +30,6 @@ import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
 import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,7 +40,7 @@ import java.util.Collections;
  * BBS Cubed 客户端功能注册器（非 entrypoint）。
  *
  * <p>由唯一客户端入口 {@link BBSPlusPlusModClient#onInitializeClient()} 调用，负责
- * 自有 assets 包、addon 翻译、剪辑 UI、流体表单、Value 工厂与 Premiere tick。
+ * 自有 assets 包、addon 翻译、剪辑 UI、流体表单、Value 工厂。
  * 翻译注册同时服务 {@link BBSPlusPlusClientAddon} 的 {@code RegisterL10nEvent}：事件可能
  * 早于资源包注册，此时延迟，待 {@link #initialize()} 后再次加载。</p>
  */
@@ -172,10 +170,6 @@ public final class ClientFeatures
             });
             LOGGER.info("[BBS Cubed] ValueSectionHeader UI 工厂已注册");
 
-            /* Premiere 导出:录制结束后生成 XML/SRT */
-            ClientTickEvents.END_CLIENT_TICK.register(client ->
-                PremiereExportHandler.getInstance().onClientTick());
-            LOGGER.info("[BBS Cubed] Premiere 导出 tick 监听已注册");
             LOGGER.info("[BBS Cubed] 客户端核心功能注册完成");
         }
         catch (RuntimeException | LinkageError e)
