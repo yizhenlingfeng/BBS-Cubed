@@ -230,11 +230,17 @@ When "New movie library interface" is enabled, the movie panel home is replaced 
 | Shader curve track name optimization | Merged from the tools plugin                                                                                                                    |
 | Sun/moon declination & focus keyframes | Merged from the tools plugin                                                                                                                 |
 | ItemStack track improvements       | Adds transform support                                                                                                                            |
-| Auto-save presets                  | Model block presets gain an "auto-save" toggle. When enabled via the preset right-click menu on IK chains, physics bones, constraints, and pose pages, parameter changes are written to the current preset with 500ms debounce |
+| Auto-save presets                  | Available in the IK, physics chain, bone constraint, and pose preset menus. Consecutive changes are saved together in the background after editing pauses. |
 | Configurable custom hotkeys        | Custom hotkeys such as Shift+W (select all keyframes at the current time) are integrated into BBS UI keybindings under the "Keyframe Editor" category and can be remapped |
 | Limb selection                     | Hold E (remappable under the "Transformations" keybind category) to enter limb selection: left click picks the actual limb, right click picks through the bone overrides, and both buttons insert keyframes while a keyframe editor is open; the gizmo and debug overlays are hidden while held — see "Limb Selection" above |
 | Actions page list height           | The Actions and Animations lists in the model editor's actions page can be resized by dragging their bottom edge; double-click to reset and the height is stored in the layout config |
 | Right-click reset on every setting | Every setting in this mod's settings screen offers the vanilla right-click "Reset value", including settings that still hold their default value and therefore get no menu entry from vanilla; custom rows such as the four transform steps and the Blockbench path are covered too, and the screen refreshes right after a reset |
+
+### Model Presets
+
+- Select an entry in the bone list's preset menu and enable Auto-save. The toggle is white when enabled and gray when disabled. The icon at the right of the preset shows its status. Green means enabled, yellow means queued or saving, and red means the save failed. Hover over the icon for details.
+- Each model block keeps its own auto-save setting, target, and pending changes. When a form switches models, queued saves use the data captured before the switch. Models with the same preset group share a library. Explicitly binding two blocks to the same preset writes to the same entry.
+- Open Preset Folder sits to the left of Remove in the IK, physics chain, bone constraint, pose, shape key, and Morph mapping preset menus. Adding, editing, or deleting IK, physics chain, bone constraint, or pose preset files outside the game refreshes the menu. Reapply a preset to load its updated settings into a form.
 
 ### Vanilla Fixes
 
@@ -274,6 +280,13 @@ The enhancements use Mixin to reach upstream private members. To keep this maint
 - This project is an extension plugin for [BBSFS](https://github.com/Wemppy4/bbs-fs), implemented via Mixin
 
 ### Mod Changelog
+
+#### 3.7 (Model presets and background auto-save)
+
+- Auto-save batches consecutive changes and reads, compares, and writes presets in the background to reduce interruptions while editing.
+- Each model block and model has its own auto-save binding. Switching models keeps pending changes with their original preset.
+- Preset rows now show their auto-save status on the right, and preset menus include an Open Preset Folder button.
+- Fixed stale preset menus after a preset file changes outside the game.
 
 #### 3.6.9 (Fix the injection conflict with BBS-POV + configurable transform steps + animation baking performance)
 * **Resampled-action guard works again**: BBS-POV 1.0.1 redirects the `ActionClip.applyClient` call in `Replay#applyClientActions`, and a call site allows only one `@Redirect`, so the injection this mod had placed there was skipped silently and the guard against irreversible actions during resampled replay time stopped applying — no error, no crash. The guard now injects into `ActionClip#applyClient` itself so both mods take effect, and `require` is raised from `0` to `1` so a signature change fails at startup

@@ -9,6 +9,7 @@ import gbeic.bbsplusplus.client.renderer.ItemSprayFormRenderer;
 import gbeic.bbsplusplus.client.structure.VFXDestructionWandSelection;
 import gbeic.bbsplusplus.client.structure.VFXDestructionWandTooltip;
 import gbeic.bbsplusplus.client.ui.forms.editors.forms.UIItemSprayForm;
+import gbeic.bbsplusplus.client.ui.presets.AutoSavePresetState;
 import gbeic.bbsplusplus.forms.ItemSprayForm;
 import gbeic.bbsplusplus.forms.renderers.IconPlaceholderFormRenderer;
 import gbeic.bbsplusplus.ui.film.lock.FilmEditorLockManager;
@@ -53,6 +54,7 @@ public class BBSPlusPlusModClient implements ClientModInitializer
         ClientTickEvents.END_CLIENT_TICK.register(client -> ModelCullingConfigManager.tick());
         ClientTickEvents.END_CLIENT_TICK.register(AudioOutputDeviceWatcher::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> FilmEditorLockManager.tickAll());
+        ClientTickEvents.END_CLIENT_TICK.register(AutoSavePresetState::tick);
 
         ClientFeatures.initializeFeature("AAA 粒子客户端钩子", AAAParticleClientRegistration::register);
 

@@ -3,6 +3,7 @@ package gbeic.bbsplusplus.mixin;
 import gbeic.bbsplusplus.api.ModelFormUvSectionHolder;
 import gbeic.bbsplusplus.api.PickTextureButtonHolder;
 import gbeic.bbsplusplus.client.ui.UVTransformEditor;
+import gbeic.bbsplusplus.client.ui.presets.ScopedPoseEditor;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
@@ -55,6 +56,8 @@ public abstract class UIModelFormPanelMixin extends UIFormPanel<ModelForm> imple
     @Inject(method = "<init>", at = @At("TAIL"))
     private void bbspp$addUvControls(UIForm<ModelForm> editor, CallbackInfo ci)
     {
+        ((ScopedPoseEditor) this.poseEditor).bbspp$setPresetFormEditor(editor);
+
         this.bbspp$uvEditor = new UVTransformEditor((value) ->
         {
             ValueVector4f uvTransform = gbeic.bbsplusplus.api.BBSPPFormValues.getUvTransform(this.form);

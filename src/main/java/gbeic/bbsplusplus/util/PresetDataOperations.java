@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.util;
 
+import gbeic.bbsplusplus.client.ui.presets.AutoSavePresetState;
 import gbeic.bbsplusplus.mixin.DataManagerAccessor;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.data.DataToString;
@@ -8,13 +9,11 @@ import mchorse.bbs_mod.utils.presets.DataManager;
 
 import java.io.File;
 
-/**
- * FS 版 {@link DataManager} 缺失的预设移除/重命名实现，逻辑照抄 CML 的
- * {@code DataManager.removeData/renameData}：改内存缓存中的组 MapType 后
- * 整组写回预设文件。经 {@link DataManagerAccessor} 访问私有缓存与 getFile。
- */
-public class PresetDataOperations
+public final class PresetDataOperations
 {
+    private PresetDataOperations()
+    {}
+
     public static void removeData(DataManager manager, String group, String key)
     {
         if (group.isEmpty() || key == null || key.isEmpty())
@@ -22,9 +21,10 @@ public class PresetDataOperations
             return;
         }
 
-        MapType poses = ((DataManagerAccessor) manager).bbspp_cml$getData().getMap(group);
+        AutoSavePresetState.beforeManualWrite(manager, group, key);
+        MapType poses = manager.getData(group);
 
-        if (!poses.has(key))
+        if (poses == null || !poses.has(key))
         {
             return;
         }
@@ -47,9 +47,10 @@ public class PresetDataOperations
             return;
         }
 
-        MapType poses = ((DataManagerAccessor) manager).bbspp_cml$getData().getMap(group);
+        AutoSavePresetState.beforeManualWrite(manager, group, oldKey, newKey);
+        MapType poses = manager.getData(group);
 
-        if (!poses.has(oldKey))
+        if (poses == null || !poses.has(oldKey))
         {
             return;
         }
@@ -61,9 +62,14 @@ public class PresetDataOperations
         writeGroup(manager, group, poses);
     }
 
+    public static File getPresetFile(DataManager manager, String group)
+    {
+        return BBSMod.getProvider().getFile(((DataManagerAccessor) manager).bbspp$getFile(group));
+    }
+
     private static void writeGroup(DataManager manager, String group, MapType poses)
     {
-        File file = BBSMod.getProvider().getFile(((DataManagerAccessor) manager).bbspp_cml$invokeGetFile(group));
+        File file = getPresetFile(manager, group);
 
         if (file != null)
         {

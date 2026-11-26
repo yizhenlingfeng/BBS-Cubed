@@ -1,87 +1,62 @@
 package gbeic.bbsplusplus.mixin;
 
 import gbeic.bbsplusplus.client.ui.presets.AutoSavePresetState;
+import gbeic.bbsplusplus.client.ui.presets.ScopedPoseEditor;
+import gbeic.bbsplusplus.client.ui.presets.ScopedPresetMenu;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
+import mchorse.bbs_mod.ui.framework.elements.UIElement;
+import mchorse.bbs_mod.ui.framework.elements.context.UIContextMenu;
 import mchorse.bbs_mod.ui.utils.pose.UIPoseEditor;
 import mchorse.bbs_mod.utils.pose.Pose;
-import mchorse.bbs_mod.utils.pose.PoseManager;
-import mchorse.bbs_mod.utils.pose.PoseTransform;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * 姿势编辑器自动保存注入。
- * <p>
- * 修改入口：applyToBone（位置/旋转/缩放）、setFix/setColor/setLighting（变换编辑器单骨骼修改）、
- * flipPose（翻转）。三个 applyXToSelection 批量方法内部对每个选中骨骼循环调用 setFix/setColor/setLighting，
- * 已被单骨骼注入覆盖，不再重复注入，避免按选中骨骼数量放大触发次数。
- * 数据快照通过 supplier 延迟到防抖触发后才构建，拖动期间不产生序列化开销。
- * </p>
- * <p>
- * 预设组名存在 group 字段中，不是 getGroup() 方法（后者返回当前骨骼组名）。
- * </p>
- */
-@Mixin(value = UIPoseEditor.class, remap = true)
-public abstract class UIPoseEditorAutoSaveMixin
+import java.util.function.Supplier;
+
+@Mixin(value = UIPoseEditor.class, remap = false)
+public abstract class UIPoseEditorAutoSaveMixin extends UIElement implements ScopedPoseEditor
 {
     @Shadow private String group;
     @Shadow private Pose pose;
+    @Unique private UIForm<?> bbspp$formEditor;
 
-    // 变换修改（位置/旋转/缩放）
-    @Inject(method = "applyToBone", at = @At("TAIL"))
-    private void bbspp$autoSaveOnApplyBone(CallbackInfo ci)
+    @Override
+    public void bbspp$setPresetFormEditor(UIForm<?> editor)
     {
-        bbspp$tryAutoSave();
+        this.bbspp$formEditor = editor;
     }
 
-    // 单个骨骼的 fix/color/lighting 修改（变换编辑器回调直接调用这些，批量方法内部也循环调用它们）
-    @Inject(method = "setFix", at = @At("TAIL"))
-    private void bbspp$autoSaveOnSetFix(PoseTransform pt, float value, CallbackInfo ci)
+    @ModifyArg(method = "<init>", at = @At(value = "INVOKE",
+        target = "Lmchorse/bbs_mod/ui/utils/pose/UIPoseBoneStringList;context(Ljava/util/function/Supplier;)Lmchorse/bbs_mod/ui/framework/elements/UIElement;"))
+    private Supplier<UIContextMenu> bbspp$scopePresetMenu(Supplier<UIContextMenu> factory)
     {
-        bbspp$tryAutoSave();
-    }
-
-    @Inject(method = "setColor", at = @At("TAIL"))
-    private void bbspp$autoSaveOnSetColor(PoseTransform pt, int color, CallbackInfo ci)
-    {
-        bbspp$tryAutoSave();
-    }
-
-    @Inject(method = "setLighting", at = @At("TAIL"))
-    private void bbspp$autoSaveOnSetLighting(PoseTransform pt, float lighting, CallbackInfo ci)
-    {
-        bbspp$tryAutoSave();
-    }
-
-    // 翻转姿势
-    @Inject(method = "flipPose", at = @At("TAIL"))
-    private void bbspp$autoSaveOnFlip(CallbackInfo ci)
-    {
-        bbspp$tryAutoSave();
-    }
-
-    // 切换/加载姿势时重置自动保存状态（防止挂起任务写入新姿势、避免脏检查基准错位）
-    @Inject(method = "setPose", at = @At("HEAD"))
-    private void bbspp$resetAutoSaveOnSetPose(Pose pose, String group, CallbackInfo ci)
-    {
-        AutoSavePresetState.clear("pose");
-    }
-
-    private void bbspp$tryAutoSave()
-    {
-        if (!AutoSavePresetState.isEnabled("pose"))
+        return () ->
         {
-            return;
-        }
-        String preset = AutoSavePresetState.getSelectedPreset("pose");
-        if (preset == null || preset.isEmpty() || this.group == null || this.group.isEmpty() || this.pose == null)
-        {
-            return;
-        }
+            UIContextMenu menu = factory.get();
+            UIForm<?> editor = this.bbspp$formEditor();
+            ((ScopedPresetMenu) menu).bbspp$setAutoSaveScope(
+                AutoSavePresetState.scope(editor == null ? this : editor, editor == null ? null : editor.form,
+                    this.pose, this.group));
+            return menu;
+        };
+    }
 
-        AutoSavePresetState.scheduleSave("pose", PoseManager.INSTANCE,
-                this.group, preset, () -> this.pose == null ? null : this.pose.toData());
+    @Unique
+    private UIForm<?> bbspp$formEditor()
+    {
+        return this.bbspp$formEditor == null ? this.getAncestor(UIForm.class) : this.bbspp$formEditor;
+    }
+
+    @Inject(method = {"applyToBone", "setFix", "setColor", "setLighting", "flipPose", "pastePose"}, at = @At("TAIL"))
+    private void bbspp$saveEditedPose(CallbackInfo ci)
+    {
+        UIForm<?> editor = this.bbspp$formEditor();
+        AutoSavePresetState.schedulePose(editor == null ? this : editor, this.group,
+            editor == null ? null : editor.form, this.pose);
     }
 }
