@@ -10,4 +10,6 @@
 
 感谢 **Gbeic** 和 **阿雪（Snowstar）** 为 BBS Cubed 做出的贡献。
 
+[微信赞赏 · Gbeic](https://raw.githubusercontent.com/yizhenlingfeng/BBS-Cubed/HEAD/docs/gbeic-wechat-reward.jpg)
+
 [哔哩哔哩 · 阿雪（Snowstar）](https://space.bilibili.com/472893120)

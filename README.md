@@ -308,6 +308,10 @@ BBS 2.8 在 Rig 面板中使用模型预设。Cubed 扩展了 Rig 预设自动�
 - **一阵泠风**负责当前维护。可在[爱发电](https://ifdian.net/a/yizhenlingfeng)支持 BBS Cubed 的开发，也可访问其[哔哩哔哩主页](https://space.bilibili.com/390429254)。
 - 感谢往期作者 **Gbeic** 和 **阿雪（Snowstar）** 为项目做出的贡献。可访问[阿雪的哔哩哔哩主页](https://space.bilibili.com/472893120)。
 
+使用微信扫描下方赞赏码，即可支持 **Gbeic**。点击图片可查看原图。
+
+<a href="docs/gbeic-wechat-reward.jpg"><img src="docs/gbeic-wechat-reward.jpg" alt="Gbeic 的微信赞赏码" width="480"></a>
+
 ## 开源许可
 
 - 本项目以 **GNU LGPL-3.0-or-later** 许可证开源，完整许可证文本见 [LICENSE](LICENSE)
@@ -329,7 +333,7 @@ BBS 2.8 在 Rig 面板中使用模型预设。Cubed 扩展了 Rig 预设自动�
 - 更新 2.8 的影片库与粒子目录导航，衔接新的模型渲染流程，保留 UV 变换、调色和 Morph 等扩展。世界影片继续支持光影曲线开关。
 - 将 Premiere 导出接入 2.8 的录制完成回调，沿用 XML、SRT 和独立音频的导出设置。
 - 增加 IntelliJ IDEA 的 2.8 客户端入口。独立的 Gradle 项目缓存修复了切换 BBS 构建后进入单人世界时缺少类文件导致的崩溃。
-- 接入 BBS 插件菜单的赞助页，提供简体中文和英文内容，列出当前维护者的爱发电和哔哩哔哩入口，并致谢往期作者。
+- 接入 BBS 插件菜单的中英文赞助页，提供当前维护者的爱发电和哔哩哔哩入口及 Gbeic 的微信赞赏码，并致谢往期作者。压缩页头图标，保持 720 × 720 分辨率，文件体积减少约 49%。
 
 #### 3.6.9（修复与 BBS-POV 的注入冲突 + 可配置变换步长 + 动画烘焙性能）：
 * **重采样动作守卫恢复生效**：BBS-POV 1.0.1 在 `Replay#applyClientActions` 中对 `ActionClip.applyClient` 挂了 `@Redirect`，而同一调用点只允许一个，本模组先前挂在该处的同点注入被静默跳过，时间重采样时的不可逆动作拦截随之失效（不报错、不崩溃）。现改为注入 `ActionClip#applyClient` 方法头，两个模组可同时生效；`require` 由 `0` 升为 `1`，签名一旦变动会在启动阶段直接报错
