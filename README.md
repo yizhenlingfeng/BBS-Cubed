@@ -301,6 +301,13 @@ BBS 2.8 在 Rig 面板中使用模型预设。Cubed 扩展了 Rig 预设自动�
 - **构建目标分离**。`src/main/java` 存放共享源码。Gradle 按 Minecraft 版本选择 `src/main/java-1.20.x` 或 `src/main/java-1.21.11`，按 BBS 版本选择 `src/main/java-bbs27` 或 `src/main/java-bbs28`，并同步过滤 Mixin 注册。
 - **兼容性校验**：`scripts/check-class-diff.ps1` 对比 1.20.1 与 1.21.11 两个产物，以白名单逐条登记「仅存在于某一版本」的类，只有出现未登记的缺失类才判定为回归
 
+## 赞助与作者
+
+同时安装 BBS 插件菜单 1.1 或更新版本后，打开 **插件菜单 → 赞助 → BBS Cubed**。赞助页随 BBS 语言设置显示简体中文或英文。
+
+- **一阵泠风**负责当前维护。可在[爱发电](https://ifdian.net/a/yizhenlingfeng)支持 BBS Cubed 的开发，也可访问其[哔哩哔哩主页](https://space.bilibili.com/390429254)。
+- 感谢往期作者 **Gbeic** 和 **阿雪（Snowstar）** 为项目做出的贡献。可访问[阿雪的哔哩哔哩主页](https://space.bilibili.com/472893120)。
+
 ## 开源许可
 
 - 本项目以 **GNU LGPL-3.0-or-later** 许可证开源，完整许可证文本见 [LICENSE](LICENSE)
@@ -322,6 +329,7 @@ BBS 2.8 在 Rig 面板中使用模型预设。Cubed 扩展了 Rig 预设自动�
 - 更新 2.8 的影片库与粒子目录导航，衔接新的模型渲染流程，保留 UV 变换、调色和 Morph 等扩展。世界影片继续支持光影曲线开关。
 - 将 Premiere 导出接入 2.8 的录制完成回调，沿用 XML、SRT 和独立音频的导出设置。
 - 增加 IntelliJ IDEA 的 2.8 客户端入口。独立的 Gradle 项目缓存修复了切换 BBS 构建后进入单人世界时缺少类文件导致的崩溃。
+- 接入 BBS 插件菜单的赞助页，提供简体中文和英文内容，列出当前维护者的爱发电和哔哩哔哩入口，并致谢往期作者。
 
 #### 3.6.9（修复与 BBS-POV 的注入冲突 + 可配置变换步长 + 动画烘焙性能）：
 * **重采样动作守卫恢复生效**：BBS-POV 1.0.1 在 `Replay#applyClientActions` 中对 `ActionClip.applyClient` 挂了 `@Redirect`，而同一调用点只允许一个，本模组先前挂在该处的同点注入被静默跳过，时间重采样时的不可逆动作拦截随之失效（不报错、不崩溃）。现改为注入 `ActionClip#applyClient` 方法头，两个模组可同时生效；`require` 由 `0` 升为 `1`，签名一旦变动会在启动阶段直接报错

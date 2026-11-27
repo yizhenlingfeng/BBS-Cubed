@@ -284,6 +284,13 @@ The enhancements use Mixin to reach upstream private members. To keep this maint
 - **Separate build targets**. Shared code lives in `src/main/java`. Gradle selects `src/main/java-1.20.x` or `src/main/java-1.21.11` by Minecraft version, selects `src/main/java-bbs27` or `src/main/java-bbs28` by BBS version, and filters the Mixin registrations accordingly.
 - **Compatibility check**: `scripts/check-class-diff.ps1` compares the 1.20.1 and 1.21.11 artifacts and records, in an allowlist, every class that exists in only one of them. Only an unregistered missing class counts as a regression
 
+## Support and Credits
+
+With BBS Plugins Menu 1.1 or later installed, open **Plugins Menu → Sponsor → BBS Cubed**. The page follows the BBS language setting and is available in English and Simplified Chinese.
+
+- **一阵泠风** currently maintains BBS Cubed. You can support its development on [Afdian](https://ifdian.net/a/yizhenlingfeng) or visit the maintainer’s [Bilibili profile](https://space.bilibili.com/390429254).
+- Thanks to **Gbeic** and **Snowstar** for their contributions to the project. You can visit [Snowstar’s Bilibili profile](https://space.bilibili.com/472893120).
+
 ## Open Source License
 
 - This project is licensed under **GNU LGPL-3.0-or-later**; see [LICENSE](LICENSE) for the full text
@@ -303,6 +310,7 @@ The enhancements use Mixin to reach upstream private members. To keep this maint
 - Updated film library and particle folder navigation for BBS 2.8 and adapted UV transforms, texture grading, and Morph to the new model renderer. World films still honor the shader curves toggle.
 - Connected Premiere export to the BBS 2.8 recording completion callback and kept the XML, SRT, and separate audio export settings.
 - Added an IntelliJ IDEA configuration for the BBS 2.8 client. A separate Gradle project cache prevents missing-class crashes when entering a single-player world after switching BBS builds.
+- Added a BBS Plugins Menu sponsorship page in English and Simplified Chinese with the current maintainer’s Afdian and Bilibili links and credits for previous authors.
 
 #### 3.6.9 (Fix the injection conflict with BBS-POV + configurable transform steps + animation baking performance)
 * **Resampled-action guard works again**: BBS-POV 1.0.1 redirects the `ActionClip.applyClient` call in `Replay#applyClientActions`, and a call site allows only one `@Redirect`, so the injection this mod had placed there was skipped silently and the guard against irreversible actions during resampled replay time stopped applying — no error, no crash. The guard now injects into `ActionClip#applyClient` itself so both mods take effect, and `require` is raised from `0` to `1` so a signature change fails at startup

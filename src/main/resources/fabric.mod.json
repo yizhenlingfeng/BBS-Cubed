@@ -41,7 +41,44 @@
         "bbs": "${bbs_version_range}"
     },
     "custom": {
-        "bbsplusplus:bbs_api_minimum": "${bbs_api_minimum}"
+        "bbsplusplus:bbs_api_minimum": "${bbs_api_minimum}",
+        "plugins-menu:sponsor": {
+            "apiVersion": 1,
+            "markdown": "assets/bbsplusplus/sponsor.en_us.md",
+            "linkPreviews": {
+                "https://ifdian.net/a/yizhenlingfeng": {
+                    "title": "Afdian · 一阵泠风",
+                    "description": "Support the development and maintenance of BBS Cubed"
+                },
+                "https://space.bilibili.com/390429254": {
+                    "title": "Bilibili · 一阵泠风",
+                    "description": "Visit the current maintainer’s Bilibili profile"
+                },
+                "https://space.bilibili.com/472893120": {
+                    "title": "Bilibili · Snowstar",
+                    "description": "Visit Snowstar’s Bilibili profile"
+                }
+            },
+            "locales": {
+                "zh_cn": {
+                    "markdown": "assets/bbsplusplus/sponsor.zh_cn.md",
+                    "linkPreviews": {
+                        "https://ifdian.net/a/yizhenlingfeng": {
+                            "title": "爱发电 · 一阵泠风",
+                            "description": "支持 BBS Cubed 的后续开发与维护"
+                        },
+                        "https://space.bilibili.com/390429254": {
+                            "title": "哔哩哔哩 · 一阵泠风",
+                            "description": "访问一阵泠风的 B 站个人主页"
+                        },
+                        "https://space.bilibili.com/472893120": {
+                            "title": "哔哩哔哩 · 阿雪（Snowstar）",
+                            "description": "访问阿雪的 B 站个人主页"
+                        }
+                    }
+                }
+            }
+        }
     },
     "breaks": {
         "aaa_particles": [
