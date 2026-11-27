@@ -45,6 +45,19 @@
         "plugins-menu:sponsor": {
             "apiVersion": 1,
             "markdown": "assets/bbsplusplus/sponsor.en_us.md",
+            "image": "assets/bbsplusplus/gbeic-wechat-reward.png",
+            "images": [
+                {
+                    "path": "assets/bbsplusplus/gbeic-wechat-reward.png",
+                    "title": "Gbeic",
+                    "description": "Previous author"
+                },
+                {
+                    "path": "assets/bbsplusplus/yizhenlingfeng-wechat-reward.png",
+                    "title": "一阵泠风",
+                    "description": "Current maintainer"
+                }
+            ],
             "linkPreviews": {
                 "https://ifdian.net/a/yizhenlingfeng": {
                     "title": "Afdian · 一阵泠风",
@@ -54,10 +67,6 @@
                     "title": "Bilibili · 一阵泠风",
                     "description": "Visit the current maintainer’s Bilibili profile"
                 },
-                "https://raw.githubusercontent.com/yizhenlingfeng/BBS-Cubed/HEAD/docs/gbeic-wechat-reward.jpg": {
-                    "title": "WeChat Reward · Gbeic",
-                    "description": "Open the image and scan it with WeChat"
-                },
                 "https://space.bilibili.com/472893120": {
                     "title": "Bilibili · Snowstar",
                     "description": "Visit Snowstar’s Bilibili profile"
@@ -66,6 +75,18 @@
             "locales": {
                 "zh_cn": {
                     "markdown": "assets/bbsplusplus/sponsor.zh_cn.md",
+                    "images": [
+                        {
+                            "path": "assets/bbsplusplus/gbeic-wechat-reward.png",
+                            "title": "Gbeic",
+                            "description": "往期作者"
+                        },
+                        {
+                            "path": "assets/bbsplusplus/yizhenlingfeng-wechat-reward.png",
+                            "title": "一阵泠风",
+                            "description": "当前维护者"
+                        }
+                    ],
                     "linkPreviews": {
                         "https://ifdian.net/a/yizhenlingfeng": {
                             "title": "爱发电 · 一阵泠风",
@@ -74,10 +95,6 @@
                         "https://space.bilibili.com/390429254": {
                             "title": "哔哩哔哩 · 一阵泠风",
                             "description": "访问一阵泠风的 B 站个人主页"
-                        },
-                        "https://raw.githubusercontent.com/yizhenlingfeng/BBS-Cubed/HEAD/docs/gbeic-wechat-reward.jpg": {
-                            "title": "微信赞赏 · Gbeic",
-                            "description": "打开原图，用微信扫码"
                         },
                         "https://space.bilibili.com/472893120": {
                             "title": "哔哩哔哩 · 阿雪（Snowstar）",

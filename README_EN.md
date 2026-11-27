@@ -286,14 +286,18 @@ The enhancements use Mixin to reach upstream private members. To keep this maint
 
 ## Support and Credits
 
-With BBS Plugins Menu 1.1 or later installed, open **Plugins Menu → Sponsor → BBS Cubed**. The page follows the BBS language setting and is available in English and Simplified Chinese.
+With a BBS Plugins Menu build that supports multiple sponsor images, open **Plugins Menu → Sponsor → BBS Cubed**. The page follows the BBS language setting and shows labeled WeChat reward codes for Gbeic and 一阵泠风 at the bottom.
 
 - **一阵泠风** currently maintains BBS Cubed. You can support its development on [Afdian](https://ifdian.net/a/yizhenlingfeng) or visit the maintainer’s [Bilibili profile](https://space.bilibili.com/390429254).
 - Thanks to **Gbeic** and **Snowstar** for their contributions to the project. You can visit [Snowstar’s Bilibili profile](https://space.bilibili.com/472893120).
 
-Scan the reward code below with WeChat to support **Gbeic**. Select the image to open it at full size.
+### WeChat Rewards
 
-<a href="docs/gbeic-wechat-reward.jpg"><img src="docs/gbeic-wechat-reward.jpg" alt="Gbeic’s WeChat reward code" width="480"></a>
+Scan the author’s reward code with WeChat. Select an image to view it at full size.
+
+| Gbeic · Previous author | 一阵泠风 · Current maintainer |
+| :---: | :---: |
+| <a href="src/main/resources/assets/bbsplusplus/gbeic-wechat-reward.png"><img src="src/main/resources/assets/bbsplusplus/gbeic-wechat-reward.png" alt="Gbeic’s WeChat reward code" width="240"></a> | <a href="src/main/resources/assets/bbsplusplus/yizhenlingfeng-wechat-reward.png"><img src="src/main/resources/assets/bbsplusplus/yizhenlingfeng-wechat-reward.png" alt="WeChat reward code for 一阵泠风" width="240"></a> |
 
 ## Open Source License
 
@@ -314,7 +318,7 @@ Scan the reward code below with WeChat to support **Gbeic**. Select the image to
 - Updated film library and particle folder navigation for BBS 2.8 and adapted UV transforms, texture grading, and Morph to the new model renderer. World films still honor the shader curves toggle.
 - Connected Premiere export to the BBS 2.8 recording completion callback and kept the XML, SRT, and separate audio export settings.
 - Added an IntelliJ IDEA configuration for the BBS 2.8 client. A separate Gradle project cache prevents missing-class crashes when entering a single-player world after switching BBS builds.
-- Added a BBS Plugins Menu sponsorship page in English and Simplified Chinese with the current maintainer’s Afdian and Bilibili links, Gbeic’s WeChat reward code, and credits for previous authors. Reduced the header icon’s file size by about 49% while keeping its 720 × 720 resolution.
+- Added a BBS Plugins Menu sponsorship page in English and Simplified Chinese with the current maintainer’s Afdian and Bilibili links and credits for previous authors. The mod bundles labeled WeChat reward codes for Gbeic and 一阵泠风, shown as two columns at the bottom of the sponsor page. Reduced the header icon’s file size by about 49% while keeping its 720 × 720 resolution.
 
 #### 3.6.9 (Fix the injection conflict with BBS-POV + configurable transform steps + animation baking performance)
 * **Resampled-action guard works again**: BBS-POV 1.0.1 redirects the `ActionClip.applyClient` call in `Replay#applyClientActions`, and a call site allows only one `@Redirect`, so the injection this mod had placed there was skipped silently and the guard against irreversible actions during resampled replay time stopped applying — no error, no crash. The guard now injects into `ActionClip#applyClient` itself so both mods take effect, and `require` is raised from `0` to `1` so a signature change fails at startup
