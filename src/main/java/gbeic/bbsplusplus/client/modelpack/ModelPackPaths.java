@@ -54,7 +54,7 @@ public final class ModelPackPaths
         return path.length() > directory.length() && path.startsWith(directory) && path.charAt(directory.length()) == '/';
     }
 
-    static String fold(String path)
+    public static String fold(String path)
     {
         return Normalizer.normalize(path, Normalizer.Form.NFC).toUpperCase(Locale.ROOT);
     }

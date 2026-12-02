@@ -91,7 +91,6 @@ public final class ModelPackArchive
     {
         Map<String, Source> sources = new LinkedHashMap<>();
         Layout layout = new Layout();
-        Set<String> keys = new LinkedHashSet<>();
         for (Map.Entry<String, Path> model : selected.entrySet())
         {
             String key = ModelPackPaths.relative(model.getKey());
@@ -153,8 +152,37 @@ public final class ModelPackArchive
             });
         }
 
-        Set<String> discovered = discover(sources.values().stream().map(Source::entry).toList(), modelResource);
-        for (String key : selected.keySet())
+        return export(selected.keySet(), categories, bbsVersion, modelResource, sources.values());
+    }
+
+    public static Export scanFiles(Collection<String> selected, Map<String, Path> files, String bbsVersion,
+        Predicate<String> modelResource) throws IOException
+    {
+        Layout layout = new Layout();
+        List<Source> sources = new ArrayList<>();
+        for (var file : files.entrySet())
+        {
+            String name = ModelPackPaths.relative(file.getKey());
+            Path path = file.getValue();
+            BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!name.startsWith(MODELS_PATH) || !attributes.isRegularFile())
+            {
+                throw new ModelPackException(INVALID_PATH, name);
+            }
+            FileEntry entry = new FileEntry(name, false, attributes.size());
+            layout.add(entry);
+            sources.add(new Source(path, entry));
+        }
+        return export(selected, List.of(), bbsVersion, modelResource, sources);
+    }
+
+    private static Export export(Collection<String> selected, List<ModelPackManifest.Category> categories,
+        String bbsVersion, Predicate<String> modelResource, Collection<Source> sources) throws ModelPackException
+    {
+        Set<String> keys = new LinkedHashSet<>();
+        List<FileEntry> files = sources.stream().map(Source::entry).toList();
+        Set<String> discovered = discover(files, modelResource);
+        for (String key : selected)
         {
             if (!discovered.contains(key))
             {
@@ -166,7 +194,7 @@ public final class ModelPackArchive
         ModelPackManifest manifest = new ModelPackManifest(bbsVersion,
             keys.stream().map(ModelPackManifest.Model::new).toList(), categories);
         manifest.validate();
-        return new Export(manifest, sources.values());
+        return new Export(manifest, sources);
     }
 
     public static void write(Path destination, Export plan, Predicate<String> modelResource) throws IOException

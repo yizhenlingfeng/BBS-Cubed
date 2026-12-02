@@ -22,7 +22,7 @@ public final class BbsModelPackAccess
         return BBSModClient.getModels().isRelodable(Link.assets(path));
     }
 
-    static String version()
+    public static String version()
     {
         return FabricLoader.getInstance().getModContainer("bbs").map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse(null);
     }

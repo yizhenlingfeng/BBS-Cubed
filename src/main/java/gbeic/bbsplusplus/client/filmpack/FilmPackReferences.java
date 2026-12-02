@@ -19,16 +19,22 @@ final class FilmPackReferences
 
     record Reference(Kind kind, String location, String name, String world, Link link) {}
 
-    private static final Set<String> ASSETS = Set.of("texture", "audio", "video", "structure", "font");
+    private static final Set<String> ASSETS = Set.of("texture", "audio", "video", "structure", "font", "preview");
     private static final Set<String> REGISTRIES = Set.of("item_stack", "block_state", "biome", "entity_type", "particle", "sound_event");
+    private static final Set<String> STACK_FIELDS = Set.of("stack", "projectile", "item_off_hand", "head", "chest", "legs", "feet", "hotbar", "items");
 
     private FilmPackReferences()
     {}
 
     static List<Reference> read(MapType data)
     {
+        return read(data, "");
+    }
+
+    static List<Reference> read(MapType data, String location)
+    {
         List<Reference> references = new ArrayList<>();
-        visit(data, "", "", references);
+        visit(data, location, "", references);
         return references;
     }
 
@@ -49,7 +55,7 @@ final class FilmPackReferences
         }
         MapType map = data.asMap();
         String type = map.getString("type");
-        if (type.equals("bbs:film") || type.equals("film") && map.has("world"))
+        if (isFilmClip(map, type))
         {
             String film = map.getString("film");
             if (!film.isEmpty())
@@ -66,7 +72,19 @@ final class FilmPackReferences
             BaseType value = map.get(key);
             String path = child(location, key);
             String field = key.equals("value") && map.has("tick") ? property : field(key);
-            if (field.equals("material_textures") && value.isMap())
+            if (key.equals("channel") && BaseType.isString(map.get("prop")))
+            {
+                visit(value, path, field(map.getString("prop")), references);
+            }
+            else if (key.equals("keyframes"))
+            {
+                visit(value, path, REGISTRIES.contains(type) || STACK_FIELDS.contains(type) ? type : property, references);
+            }
+            else if (value.isMap() && value.asMap().has("keyframes"))
+            {
+                visit(value, path, field, references);
+            }
+            else if (field.equals("material_textures") && value.isMap())
             {
                 for (Map.Entry<String, BaseType> entry : value.asMap())
                 {
@@ -84,23 +102,70 @@ final class FilmPackReferences
             {
                 asset(value, path, references);
             }
-            else if (REGISTRIES.contains(field))
+            else if (REGISTRIES.contains(field) || STACK_FIELDS.contains(field) || field.equals("state") && value.isMap() && value.asMap().has("Name"))
             {
-                String id = BaseType.isString(value) ? value.asString() : value.isMap()
-                    ? value.asMap().getString("Name", value.asMap().getString("id")) : "";
-                if (!id.isEmpty())
-                {
-                    references.add(new Reference(Kind.REGISTRY, path, id, "", null));
-                }
-                else if (!value.isMap() || !value.asMap().isEmpty())
-                {
-                    references.add(new Reference(Kind.INVALID, path, field, "", null));
-                }
+                registry(value, path, REGISTRIES.contains(field), references);
             }
             else
             {
                 visit(value, path, field.isEmpty() ? property : field, references);
             }
+        }
+    }
+
+    private static boolean isFilmClip(MapType map, String type)
+    {
+        return type.equals("bbs:film") || type.equals("film") && map.has("world");
+    }
+
+    static boolean rebindWorld(BaseType data, String sourceScope, Set<String> films)
+    {
+        boolean changed = false;
+        if (data.isMap())
+        {
+            MapType map = data.asMap();
+            if (isFilmClip(map, map.getString("type")) && sourceScope.equals(map.getString("world"))
+                && films.contains(map.getString("film")))
+            {
+                /* An empty scope resolves against the open world, including renamed copies. */
+                map.putString("world", "");
+                changed = true;
+            }
+            for (var field : map)
+            {
+                changed |= rebindWorld(field.getValue(), sourceScope, films);
+            }
+        }
+        else if (data.isList())
+        {
+            for (BaseType value : data.asList())
+            {
+                changed |= rebindWorld(value, sourceScope, films);
+            }
+        }
+        return changed;
+    }
+
+    private static void registry(BaseType data, String location, boolean acceptsString, List<Reference> references)
+    {
+        if (data.isList())
+        {
+            int index = 0;
+            for (BaseType element : data.asList())
+            {
+                registry(element, location + "[" + index++ + "]", acceptsString, references);
+            }
+            return;
+        }
+        String id = data.isMap() ? data.asMap().getString("Name", data.asMap().getString("id"))
+            : acceptsString && BaseType.isString(data) ? data.asString() : "";
+        if (!id.isEmpty() && (id.contains(":") || !id.chars().anyMatch(Character::isWhitespace)))
+        {
+            references.add(new Reference(Kind.REGISTRY, location, id, "", null));
+        }
+        else if (data.isMap())
+        {
+            visit(data, location, "", references);
         }
     }
 

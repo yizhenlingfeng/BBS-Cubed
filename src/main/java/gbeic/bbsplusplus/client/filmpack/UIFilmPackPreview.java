@@ -5,22 +5,28 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UILabelList;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
 import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
+import mchorse.bbs_mod.ui.framework.tooltips.LabelTooltip;
+import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.Label;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.Direction;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 final class UIFilmPackPreview extends UIOverlayPanel
@@ -29,17 +35,51 @@ final class UIFilmPackPreview extends UIOverlayPanel
     private final UILabel size;
     private final UIButton films;
     private final UIButton resources;
+    private final UIToggle bindWorld;
+    private final UIToggle modelPack;
+    private final UIButton save;
+    private final boolean canBind;
     private final Rows rows;
     private final Set<Node> expanded = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<Node> filmTree = new ArrayList<>();
     private final List<Node> resourceTree = new ArrayList<>();
     private boolean byResource;
+    private boolean hasModels;
+    private FilmPackScan.Report report;
 
-    private record Node(IKey text, Icon icon, List<Node> children)
+    record Options(boolean bindWorld, boolean modelPack) {}
+
+    private record Node(IKey text, Icon icon, List<Node> children, IKey tooltip)
     {
+        Node(IKey text, Icon icon, List<Node> children)
+        {
+            this(text, icon, children, IKey.EMPTY);
+        }
+
         Node(IKey text, Icon icon)
         {
             this(text, icon, new ArrayList<>());
+        }
+    }
+
+    private record DependencyId(String id, boolean plugin) {}
+
+    private static final class Dependency
+    {
+        private final Map<FilmPackScan.Entry, Set<String>> uses = new LinkedHashMap<>();
+
+        Node node()
+        {
+            FilmPackScan.Entry entry = this.uses.keySet().iterator().next();
+            FilmPackAssets.Plugin plugin = entry.plugin();
+            IKey name = plugin == null ? label(entry) : key("plugin").format(plugin.name(), plugin.id());
+            List<String> details = new ArrayList<>();
+            this.uses.forEach((asset, locations) ->
+            {
+                details.add(label(asset).get());
+                details.addAll(locations);
+            });
+            return new Node(name, icon(entry), List.of(), IKey.constant(String.join("\n", details)));
         }
     }
 
@@ -50,7 +90,7 @@ final class UIFilmPackPreview extends UIOverlayPanel
         return L10n.lang("bbspp.ui.film_pack." + name);
     }
 
-    UIFilmPackPreview(int selected)
+    UIFilmPackPreview(int selected, FilmPackWorld world, BiConsumer<FilmPackScan.Report, Options> confirm)
     {
         super(key("export"));
         this.summary = UI.label(key("progress").format(0, selected));
@@ -59,6 +99,15 @@ final class UIFilmPackPreview extends UIOverlayPanel
         this.size.relative(this.content).xy(6, 22).w(1F, -12).h(16);
         this.films = this.tab("films", 6, false);
         this.resources = this.tab("resources", 114, true);
+        this.canBind = world != null;
+        this.bindWorld = new UIToggle(key("bind_world"), null);
+        this.bindWorld.relative(this.content).x(6).y(1F, -49).w(1F, -12).h(18);
+        this.bindWorld.tooltip(this.canBind ? key("world_hint").format(world.name()) : key("world_unavailable"));
+        this.modelPack = new UIToggle(key("model_pack"), null);
+        this.modelPack.relative(this.content).x(6).y(1F, -27).w(1F, -116).h(18);
+        this.save = new UIButton(key("save"), ignored -> confirm.accept(this.report,
+            new Options(this.canBind && this.bindWorld.getValue(), this.hasModels && this.modelPack.getValue())));
+        this.save.relative(this.content).x(1F, -104).y(1F, -28).w(98).h(20);
         this.rows = new Rows(items ->
         {
             if (!items.isEmpty())
@@ -75,10 +124,13 @@ final class UIFilmPackPreview extends UIOverlayPanel
             }
         });
         this.rows.background();
-        this.rows.relative(this.content).xy(6, 65).w(1F, -12).h(1F, -71);
-        this.content.add(this.summary, this.size, this.films, this.resources, this.rows);
+        this.rows.relative(this.content).xy(6, 65).w(1F, -12).h(1F, -121);
+        this.content.add(this.summary, this.size, this.films, this.resources, this.rows, this.bindWorld, this.modelPack, this.save);
         this.films.setVisible(false);
         this.resources.setVisible(false);
+        this.bindWorld.setVisible(false);
+        this.modelPack.setVisible(false);
+        this.save.setVisible(false);
     }
 
     private UIButton tab(String name, int x, boolean resources)
@@ -104,49 +156,100 @@ final class UIFilmPackPreview extends UIOverlayPanel
         this.size.label = key(reason).format(detail);
     }
 
+    void busy(boolean busy)
+    {
+        this.bindWorld.setEnabled(this.canBind && !busy);
+        this.modelPack.setEnabled(this.hasModels && !busy);
+        this.save.setEnabled(!busy);
+        this.save.label = key(busy ? "saving" : "save");
+    }
+
     void show(FilmPackScan.Report report)
     {
+        this.report = report;
+        this.hasModels = !report.localModels().isEmpty();
         this.summary.label = key("summary").format(report.selected(), report.films().size() - report.selected(),
-            report.modelFiles().size(), report.files().size());
+            report.modelFiles().size(), report.assetFiles().size());
         this.size.label = key("size").format(String.format("%,d", report.bytes()));
-        Map<FilmPackScan.Entry, List<Node>> references = new LinkedHashMap<>();
+        Map<DependencyId, Dependency> dependencies = new LinkedHashMap<>();
         for (FilmPackScan.Film film : report.films())
         {
-            List<Node> dependencies = new ArrayList<>();
             for (FilmPackScan.Use use : film.uses())
             {
-                dependencies.add(new Node(key("dependency").format(label(use.entry()).get(), use.location()), icon(use.entry())));
-                Node from = new Node(key("dependency").format(film.entry().name(), use.location()), Icons.FILM);
-                references.computeIfAbsent(use.entry(), ignored -> new ArrayList<>()).add(from);
+                String from = key("dependency").format(film.entry().name(), use.location()).get();
+                addDependency(dependencies, use.entry(), from);
                 for (FilmPackScan.Entry file : report.modelFiles().getOrDefault(use.entry(), Set.of()))
                 {
-                    references.computeIfAbsent(file, ignored -> new ArrayList<>()).add(from);
+                    addDependency(dependencies, file, from);
                 }
             }
             String[] path = film.entry().name().split("/");
             List<Node> parent = folder(this.filmTree, path);
             IKey name = film.selected() ? IKey.constant(path[path.length - 1]) : key("related").format(path[path.length - 1]);
-            parent.add(new Node(name, Icons.FILM, dependencies));
-        }
-        for (var model : report.modelFiles().entrySet())
-        {
-            List<Node> children = new ArrayList<>(references.getOrDefault(model.getKey(), List.of()));
-            for (FilmPackScan.Entry file : model.getValue())
+            Node movie = new Node(name, Icons.FILM, details(film.contents()));
+            parent.add(movie);
+            if (film.selected())
             {
-                children.add(new Node(label(file), Icons.FILE, references.getOrDefault(file, List.of())));
+                this.expanded.add(movie);
             }
-            this.resourceTree.add(new Node(label(model.getKey()), Icons.FOLDER, children));
         }
-        references.forEach((entry, uses) ->
-        {
-            if (entry.kind() != FilmPackScan.Kind.MODEL && entry.kind() != FilmPackScan.Kind.FILM)
-            {
-                this.resourceTree.add(new Node(label(entry), icon(entry), uses));
-            }
-        });
+        dependencies.values().forEach(dependency -> this.resourceTree.add(dependency.node()));
         this.films.setVisible(true);
         this.resources.setVisible(true);
+        this.bindWorld.setVisible(true);
+        this.modelPack.setVisible(true);
+        this.modelPack.tooltip(key(this.hasModels ? "model_pack_hint" : "model_pack_unavailable"));
+        this.save.setVisible(true);
+        this.busy(false);
         this.rebuild();
+    }
+
+    private static void addDependency(Map<DependencyId, Dependency> dependencies, FilmPackScan.Entry entry, String location)
+    {
+        FilmPackAssets.Plugin plugin = entry.plugin();
+        DependencyId id = plugin == null ? new DependencyId(entry.name(), false) : new DependencyId(plugin.id(), true);
+        dependencies.computeIfAbsent(id, ignored -> new Dependency()).uses
+            .computeIfAbsent(entry, ignored -> new LinkedHashSet<>()).add(location);
+    }
+
+    private static List<Node> details(FilmPackContents contents)
+    {
+        List<Node> details = new ArrayList<>();
+        List<Node> camera = contents.camera().stream().map(UIFilmPackPreview::clip).toList();
+        details.add(new Node(key("camera").format(camera.size()), Icons.FILM, camera));
+
+        List<Node> replays = new ArrayList<>();
+        for (FilmPackContents.Replay replay : contents.replays())
+        {
+            IKey name = replay.name().isBlank() ? key("unnamed_replay").format(replays.size() + 1) : IKey.constant(replay.name());
+            List<Node> actions = replay.actions().stream().map(UIFilmPackPreview::clip).toList();
+            replays.add(new Node(key("replay").format(name.get(), replay.keyframes(), actions.size()), Icons.FILM, actions));
+        }
+        details.add(new Node(key("replays").format(replays.size(), contents.keyframes()), Icons.FILM, replays));
+        if (!contents.markers().isEmpty())
+        {
+            List<Node> markers = contents.markers().stream().map(marker -> new Node(key("marker").format(marker.tick(),
+                marker.title().isBlank() ? key("unnamed_marker").get() : marker.title()), Icons.FILE)).toList();
+            details.add(new Node(key("markers").format(markers.size()), Icons.FILE, markers));
+        }
+        if (!contents.replayFolders().isEmpty())
+        {
+            List<Node> folders = contents.replayFolders().stream().map(path -> new Node(IKey.constant(path), Icons.FOLDER)).toList();
+            details.add(new Node(key("replay_folders").format(folders.size()), Icons.FOLDER, folders));
+        }
+        if (!contents.settings().isEmpty())
+        {
+            List<Node> settings = contents.settings().stream().map(setting -> new Node(setting.value().isEmpty()
+                ? IKey.constant(setting.name()) : key("setting").format(setting.name(), setting.value()), Icons.FILE)).toList();
+            details.add(new Node(key("settings").format(settings.size()), Icons.FILE, settings));
+        }
+        return details;
+    }
+
+    private static Node clip(FilmPackContents.Clip clip)
+    {
+        IKey name = clip.title().isBlank() ? IKey.constant(clip.type()) : key("clip_name").format(clip.title(), clip.type());
+        return new Node(key("clip").format(clip.tick(), name.get()), Icons.FILM);
     }
 
     private List<Node> folder(List<Node> tree, String[] path)
@@ -207,6 +310,8 @@ final class UIFilmPackPreview extends UIOverlayPanel
 
     private static final class Rows extends UILabelList<Row>
     {
+        private IKey hovered = IKey.EMPTY;
+
         Rows(Consumer<List<Label<Row>>> callback)
         {
             super(callback);
@@ -219,9 +324,32 @@ final class UIFilmPackPreview extends UIOverlayPanel
         }
 
         @Override
+        public void render(UIContext context)
+        {
+            this.hovered = IKey.EMPTY;
+            super.render(context);
+        }
+
+        @Override
+        public void renderTooltip(UIContext context, Area area)
+        {
+            if (this.hovered != IKey.EMPTY)
+            {
+                var tooltip = new LabelTooltip(this.hovered, Math.min(420, this.area.w), Direction.BOTTOM);
+                context.tooltip.render(tooltip, context);
+            }
+        }
+
+        @Override
         protected void renderElementPart(UIContext context, Label<Row> element, int i, int x, int y, boolean hover, boolean selected)
         {
             Row row = element.value;
+            if (hover && this.area.isInside(context) && row.node().tooltip() != IKey.EMPTY)
+            {
+                this.hovered = row.node().tooltip();
+                context.tooltip.set(context, this);
+                context.tooltip.area.set(context.globalX(x), context.globalY(y), this.area.w, this.rowHeight());
+            }
             boolean lit = hover || selected;
             int color = RowStyle.iconColor(lit);
             int left = x + this.rowContentX(element);

@@ -65,17 +65,17 @@ public record ModelPackManifest(String bbsVersion, List<Model> entries, List<Cat
         }
     }
 
-    static ModelPackManifest read(Reader source) throws ModelPackException
+    public static JsonObject readRoot(Reader source) throws ModelPackException
     {
-        JsonObject root;
         try
         {
             JsonReader reader = new JsonReader(source);
-            root = object(readJson(reader, 0), MANIFEST_PATH);
+            JsonObject root = object(readJson(reader, 0), MANIFEST_PATH);
             if (reader.peek() != JsonToken.END_DOCUMENT)
             {
                 throw new ModelPackException(INVALID_MANIFEST, MANIFEST_PATH);
             }
+            return root;
         }
         catch (ModelPackException e)
         {
@@ -85,6 +85,11 @@ public record ModelPackManifest(String bbsVersion, List<Model> entries, List<Cat
         {
             throw new ModelPackException(INVALID_MANIFEST, MANIFEST_PATH, e);
         }
+    }
+
+    static ModelPackManifest read(Reader source) throws ModelPackException
+    {
+        JsonObject root = readRoot(source);
 
         String format = string(root, "format");
         if (!FORMAT.equals(format))

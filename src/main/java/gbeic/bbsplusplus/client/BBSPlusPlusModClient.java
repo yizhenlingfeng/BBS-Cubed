@@ -5,9 +5,11 @@ import com.google.gson.JsonParser;
 import gbeic.bbsplusplus.BBSPlusPlusMod;
 import gbeic.bbsplusplus.BBSPlusPlusSettings;
 import gbeic.bbsplusplus.client.audio.AudioOutputDeviceWatcher;
+import gbeic.bbsplusplus.client.filmpack.FilmPackWorldAssets;
 import gbeic.bbsplusplus.client.renderer.ItemSprayFormRenderer;
 import gbeic.bbsplusplus.client.structure.VFXDestructionWandSelection;
 import gbeic.bbsplusplus.client.structure.VFXDestructionWandTooltip;
+import gbeic.bbsplusplus.client.title.TitleMenuButtons;
 import gbeic.bbsplusplus.client.ui.forms.editors.forms.UIItemSprayForm;
 import gbeic.bbsplusplus.client.ui.presets.AutoSavePresetState;
 import gbeic.bbsplusplus.forms.ItemSprayForm;
@@ -55,6 +57,7 @@ public class BBSPlusPlusModClient implements ClientModInitializer
         ClientTickEvents.END_CLIENT_TICK.register(AudioOutputDeviceWatcher::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> FilmEditorLockManager.tickAll());
         ClientTickEvents.END_CLIENT_TICK.register(AutoSavePresetState::tick);
+        TitleMenuButtons.register();
 
         ClientFeatures.initializeFeature("AAA 粒子客户端钩子", AAAParticleClientRegistration::register);
 
@@ -83,6 +86,7 @@ public class BBSPlusPlusModClient implements ClientModInitializer
         }
 
         ClientFeatures.initialize();
+        FilmPackWorldAssets.register();
     }
 
     private static void runAutoGameMode(Runnable action, String phase)

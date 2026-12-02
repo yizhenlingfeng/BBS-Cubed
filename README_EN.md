@@ -79,7 +79,18 @@ When "New movie library interface" is enabled, the movie panel home is replaced 
 
 The native BBS and Cubed film libraries both support multiple selection. Hold `Ctrl` and click to add or remove films, or hold `Shift` and click to select a range in the current list. Filtering, sorting, and switching folders within the same world retain valid selections.
 
-Select at least two films, right-click one of them, and click **Export film pack** in the menu toolbar to open the statistics preview. The preview shows counts for selected and related films, unique models, and unique files, along with the estimated size before ZIP compression. Browse dependencies by film or inspect which films reference each resource. External and missing dependencies are also listed.
+Select at least two films, right-click one of them, and click **Export film pack** in the menu toolbar. The preview lists selected and related films, camera clips, replays, keyframes, and timeline markers. It also shows model and file counts and the estimated size before compression. **By resource** groups dependencies by resource ID and built-in assets by plugin ID, with the plugin name shown alongside its ID. Hover over a dependency to see where it is used. The preview also lists external and missing dependencies.
+
+Click **Save as…** to create a ZIP with native BBS film files and the local assets that can be packaged. Both export options are independent and off by default.
+
+- Enable **Export with current world** and confirm to save and quit the current single-player world. The ZIP includes its dimensions, terrain, entities, data packs, and player data. The world snapshot excludes the original film library, lock files, temporary files, and the Voxy cache at the root of the save.
+- Enable **Also export a model pack** to create a separate ZIP ending in `-models.zip` in the same folder.
+
+### Asset Import from the Title Screen
+
+With BBS Plugins Menu installed, hover over or focus the cube icon on the Minecraft title screen to reveal the Plugins Menu and Asset Import icons. When using Cubed on its own, open Asset Import directly from the download icon. Hover over an icon to see its name.
+
+Open **BBS Asset Import**, click **Add ZIP files**, and select a pack on the right to preview it on the left. For a model pack, select the models and categories you want to install. For a film pack with a world snapshot, select **Import world and films** and confirm. The films and local assets are installed in a new save you can open from **Singleplayer**.
 
 ### Movie Editor Timeline Lock
 
@@ -324,7 +335,8 @@ Scan the author’s reward code with WeChat. Select an image to view it at full 
 
 #### 3.7 (Model presets and background auto-save)
 
-- Added [film selection and statistics preview](#film-selection-and-statistics-preview) to the native BBS and Cubed film libraries. Select films across folders and inspect related films, model and file counts, and dependency details.
+- Added [film pack export](#film-selection-and-statistics-preview) to the native BBS and Cubed film libraries. Select films across folders, inspect dependencies grouped by ID, and export the films and local assets. You can also include a single-player world snapshot with the Voxy cache excluded, or save a separate model pack.
+- Added [asset import from the title screen](#asset-import-from-the-title-screen). Use the icon to preview and import model ZIPs or install a film ZIP with a world snapshot as a new single-player save.
 - Added [ZIP model pack import and export](#model-pack-import-and-export) to the native BBS and Cubed model lists. Export model folders and user categories together, preview files, and select what to import. If a model with the same key already exists locally, you can import its category on its own.
 - Auto-save batches consecutive changes and reads, compares, and writes presets in the background to reduce interruptions while editing.
 - Each model block and model has its own auto-save binding. Switching models keeps pending changes with their original preset.

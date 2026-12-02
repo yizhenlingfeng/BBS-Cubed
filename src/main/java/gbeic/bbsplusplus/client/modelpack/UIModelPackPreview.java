@@ -3,6 +3,7 @@ package gbeic.bbsplusplus.client.modelpack;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UILabelList;
@@ -25,7 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-final class UIModelPackPreview extends UIOverlayPanel
+final class UIModelPackPreview extends UIElement
 {
     private static final Set<String> PRESETS = Set.of("ik_presets.json", "physics_presets.json",
         "constraints_presets.json", "poses.json", "rig.json");
@@ -71,6 +72,7 @@ final class UIModelPackPreview extends UIOverlayPanel
     private final UIButton all;
     private final UIButton none;
     private final UITextbox filename;
+    private UIOverlayPanel overlay;
     private Tab tab = Tab.MODELS;
     private boolean busy;
 
@@ -83,7 +85,13 @@ final class UIModelPackPreview extends UIOverlayPanel
         List<ModelPackArchive.FileEntry> files, Set<String> originalKeys, ModelPackSelection selection,
         Consumer<UIModelPackPreview> confirm)
     {
-        super(key(selection == null ? "export" : "import"));
+        this(source, destination, manifest, files, originalKeys, selection, false, confirm);
+    }
+
+    UIModelPackPreview(String source, String destination, ModelPackManifest manifest,
+        List<ModelPackArchive.FileEntry> files, Set<String> originalKeys, ModelPackSelection selection,
+        boolean inline, Consumer<UIModelPackPreview> confirm)
+    {
         this.manifest = manifest;
         this.files = files;
         this.originalKeys = originalKeys;
@@ -116,10 +124,10 @@ final class UIModelPackPreview extends UIOverlayPanel
         UILabel target = this.label(this.importing ? key("target").format(destination) : key("external"), 17);
         packageName.tooltip(IKey.constant(source));
         target.tooltip(target.label);
-        UIButton models = this.button("models", 6, 34, 80, () -> this.show(Tab.MODELS, null));
-        UIButton categories = this.button("categories", 90, 34, 80, () -> this.show(Tab.CATEGORIES, null));
-        this.all = this.button("all", 178, 34, 60, () -> this.selectAll(true));
-        this.none = this.button("clear", 242, 34, 60, () -> this.selectAll(false));
+        UIButton models = this.button("models", 0F, 0.25F, () -> this.show(Tab.MODELS, null));
+        UIButton categories = this.button("categories", 0.25F, 0.29F, () -> this.show(Tab.CATEGORIES, null));
+        this.all = this.button("all", 0.54F, 0.23F, () -> this.selectAll(true));
+        this.none = this.button("clear", 0.77F, 0.23F, () -> this.selectAll(false));
         this.rows = new PreviewRows(list ->
         {
             if (!this.busy && !list.isEmpty() && list.get(0).value.action() != null)
@@ -128,35 +136,58 @@ final class UIModelPackPreview extends UIOverlayPanel
             }
         });
         this.rows.background();
-        this.rows.relative(this.content).xy(6, 58).w(1F, -12).h(1F, this.importing ? -108 : -132);
+        this.rows.relative(this).xy(6, 58).w(1F, -12).h(1F, this.importing ? -108 : -132);
         this.summary = UI.label(IKey.EMPTY);
-        this.summary.relative(this.content).x(6).y(1F, this.importing ? -48 : -72).w(1F, -12).h(20);
+        this.summary.relative(this).x(6).y(1F, this.importing ? -48 : -72).w(1F, -12).h(20);
         this.filename = new UITextbox(160, value -> this.updateSummary());
-        this.filename.relative(this.content).x(6).y(1F, -48).w(1F, -12).h(18);
+        this.filename.relative(this).x(6).y(1F, -48).w(1F, -12).h(18);
         this.filename.setVisible(!this.importing);
         this.filename.setText("bbs-model-pack.zip");
         this.filename.tooltip(key("filename"));
         this.apply = new UIButton(key(this.importing ? "install" : "save"), button -> confirm.accept(this));
-        this.apply.relative(this.content).x(1F, -6).anchorX(1F).y(1F, -26).w(0.68F).h(20);
+        this.apply.relative(this).x(1F, -6).anchorX(1F).y(1F, -26).w(inline ? 1F : 0.68F, inline ? -12 : 0).h(20);
         this.apply.tooltip(() -> this.apply.label.get());
-        UIButton cancel = new UIButton(key("cancel"), button -> this.close());
-        cancel.relative(this.content).x(6).y(1F, -26).w(84).h(20);
-        this.content.add(packageName, target, models, categories, this.all, this.none, this.rows, this.summary, this.filename, this.apply, cancel);
+        this.add(packageName, target, models, categories, this.all, this.none, this.rows, this.summary, this.filename, this.apply);
+        if (!inline)
+        {
+            UIButton cancel = new UIButton(key("cancel"), button -> this.close());
+            cancel.relative(this).x(6).y(1F, -26).w(0.32F, -16).h(20);
+            this.add(cancel);
+        }
         this.rebuild(null);
     }
 
     private UILabel label(IKey text, int y)
     {
         UILabel label = UI.label(text);
-        label.relative(this.content).xy(6, y).w(1F, -12).h(14);
+        label.relative(this).xy(6, y).w(1F, -12).h(14);
         return label;
     }
 
-    private UIButton button(String title, int x, int y, int width, Runnable action)
+    private UIButton button(String title, float x, float width, Runnable action)
     {
         UIButton button = new UIButton(key(title), ignored -> action.run());
-        button.relative(this.content).xy(x, y).w(width).h(20);
+        button.relative(this).x(x, 6).y(34).w(width, -10).h(20);
+        button.tooltip(key(title));
         return button;
+    }
+
+    UIOverlayPanel asOverlay()
+    {
+        this.overlay = new UIOverlayPanel(key(this.importing ? "import" : "export"));
+        this.full(this.overlay.content);
+        this.overlay.content.add(this);
+        return this.overlay;
+    }
+
+    boolean isOpen()
+    {
+        return this.hasParent() && (this.overlay == null || this.overlay.hasParent());
+    }
+
+    void close()
+    {
+        this.overlay.close();
     }
 
     String filename()
@@ -234,9 +265,9 @@ final class UIModelPackPreview extends UIOverlayPanel
         {
             this.summary.label = key("working");
         }
-        this.all.setEnabled(!this.busy);
-        this.none.setEnabled(!this.busy);
-        this.filename.setEnabled(!this.busy);
+        this.all.setEnabled(this.all.isVisible() && !this.busy);
+        this.none.setEnabled(this.none.isVisible() && !this.busy);
+        this.filename.setEnabled(!this.importing && !this.busy);
     }
 
     private void modelRows(List<Label<Row>> lines, String parent, int depth)
