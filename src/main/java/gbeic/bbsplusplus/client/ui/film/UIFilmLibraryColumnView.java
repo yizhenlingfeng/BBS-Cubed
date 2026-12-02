@@ -26,6 +26,7 @@ public class UIFilmLibraryColumnView extends UIElement
     private static final int TOP = 24;
 
     private final FilmLibrarySupport support;
+    private final FilmLibrarySelection selection = new FilmLibrarySelection();
     private final UIFilmLibraryShortcutBar shortcuts;
     private final UITextbox search;
     private final UIButton sort;
@@ -81,6 +82,17 @@ public class UIFilmLibraryColumnView extends UIElement
     public FilmLibrarySupport support()
     {
         return this.support;
+    }
+
+    FilmLibrarySelection selection()
+    {
+        this.selection.bind(FilmLibrarySupport.worldSession());
+        return this.selection;
+    }
+
+    public void clearSelection()
+    {
+        this.selection.clear();
     }
 
     public void openRoot()
@@ -308,6 +320,10 @@ public class UIFilmLibraryColumnView extends UIElement
 
     private void rebuild()
     {
+        if (this.support.getList() instanceof IFilmLibraryPathList pathList)
+        {
+            this.selection().retain(pathList.bbspp$getFilmLibraryAllFilms());
+        }
         for (UIFilmLibraryColumn column : this.columns)
         {
             column.rebuild();

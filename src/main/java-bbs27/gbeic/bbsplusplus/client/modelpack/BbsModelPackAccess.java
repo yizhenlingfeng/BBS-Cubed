@@ -8,18 +8,18 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.file.Path;
 
-final class BbsModelPackAccess
+public final class BbsModelPackAccess
 {
     private BbsModelPackAccess()
     {}
 
-    static Path modelFolder(String key)
+    public static Path modelFolder(String key)
     {
         var folder = BBSMod.getProvider().getFile(Link.assets(ModelManager.MODELS_PREFIX + key));
         return folder == null ? null : folder.toPath();
     }
 
-    static boolean isModelResource(String path)
+    public static boolean isModelResource(String path)
     {
         return BBSModClient.getModels().isRelodable(Link.assets(path));
     }

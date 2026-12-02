@@ -75,6 +75,12 @@ When "New movie library interface" is enabled, the movie panel home is replaced 
 - **Interaction**: single-click selects, double-click opens; the context menu supports create, rename, delete, and pin; search and name sorting stay at the top
 - Disabling the option restores BBS's original movie selection interface
 
+### Film Selection and Statistics Preview
+
+The native BBS and Cubed film libraries both support multiple selection. Hold `Ctrl` and click to add or remove films, or hold `Shift` and click to select a range in the current list. Filtering, sorting, and switching folders within the same world retain valid selections.
+
+Select at least two films, right-click one of them, and click **Export film pack** in the menu toolbar to open the statistics preview. The preview shows counts for selected and related films, unique models, and unique files, along with the estimated size before ZIP compression. Browse dependencies by film or inspect which films reference each resource. External and missing dependencies are also listed.
+
 ### Movie Editor Timeline Lock
 
 - **Right-click lock**: right-click the editor icons in the top bar to lock or unlock a timeline; locked icons are dimmed
@@ -318,6 +324,7 @@ Scan the author’s reward code with WeChat. Select an image to view it at full 
 
 #### 3.7 (Model presets and background auto-save)
 
+- Added [film selection and statistics preview](#film-selection-and-statistics-preview) to the native BBS and Cubed film libraries. Select films across folders and inspect related films, model and file counts, and dependency details.
 - Added [ZIP model pack import and export](#model-pack-import-and-export) to the native BBS and Cubed model lists. Export model folders and user categories together, preview files, and select what to import. If a model with the same key already exists locally, you can import its category on its own.
 - Auto-save batches consecutive changes and reads, compares, and writes presets in the background to reduce interruptions while editing.
 - Each model block and model has its own auto-save binding. Switching models keeps pending changes with their original preset.

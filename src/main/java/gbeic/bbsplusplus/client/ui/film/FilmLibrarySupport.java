@@ -1,6 +1,5 @@
 package gbeic.bbsplusplus.client.ui.film;
 
-
 import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.settings.ModSettings;
 import mchorse.bbs_mod.l10n.L10n;
@@ -16,6 +15,7 @@ import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.utils.DataPath;
 import mchorse.bbs_mod.utils.NaturalOrderComparator;
 import mchorse.bbs_mod.utils.repos.IRepository;
+import net.minecraft.client.MinecraftClient;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -54,6 +54,16 @@ public class FilmLibrarySupport
         {
             this.folderRemovedListener.accept(folder);
         }
+    }
+
+    public static Object worldSession()
+    {
+        return MinecraftClient.getInstance().getNetworkHandler();
+    }
+
+    public UIDataDashboardPanel<?> getPanel()
+    {
+        return this.panel;
     }
 
     public UIDataPathList getList()

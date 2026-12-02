@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 import static gbeic.bbsplusplus.client.modelpack.ModelPackException.Code.INVALID_PATH;
 
-final class ModelPackPaths
+public final class ModelPackPaths
 {
     private static final String INVALID_CHARACTERS = "<>:\"\\|?*";
     private static final Pattern DEVICE_NAME = Pattern.compile("con|prn|aux|nul|conin[$]|conout[$]|(?:com|lpt)[1-9¹²³]");
@@ -15,7 +15,7 @@ final class ModelPackPaths
     private ModelPackPaths()
     {}
 
-    static String relative(String name) throws ModelPackException
+    public static String relative(String name) throws ModelPackException
     {
         if (name == null || name.isEmpty() || name.length() > 1024)
         {

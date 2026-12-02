@@ -13,4 +13,6 @@ public interface IFilmLibraryLayoutToggle
      * 根据当前设置开关同步影片库布局。
      */
     void bbspp$syncFilmLibraryLayout();
+
+    void bbspp$clearFilmLibrarySelection();
 }

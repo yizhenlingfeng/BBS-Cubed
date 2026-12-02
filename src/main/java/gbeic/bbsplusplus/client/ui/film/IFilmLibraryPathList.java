@@ -13,6 +13,14 @@ import java.util.Collection;
  */
 public interface IFilmLibraryPathList
 {
+    void bbspp$enableFilmPackSelection();
+
+    void bbspp$clearFilmPackSelection();
+
+    DataPath bbspp$getFilmPackMenuTarget();
+
+    FilmLibrarySelection bbspp$getFilmPackSelection();
+
     /** 标记该列表由影片库使用，启用完整路径显示、路径搜索和排序偏好。 */
     void bbspp$setFilmLibraryMode(boolean enabled);
 

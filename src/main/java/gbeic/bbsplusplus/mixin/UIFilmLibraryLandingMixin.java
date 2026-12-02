@@ -21,6 +21,9 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,9 +49,28 @@ public abstract class UIFilmLibraryLandingMixin extends UIElement implements IFi
     @Unique private UIDataPathList bbspp$list;
     @Unique private FilmLibrarySupport bbspp$support;
     @Unique private UIElement bbspp$library;
+    @Unique private UIFilmLibraryColumnView bbspp$columns;
     @Unique private List<UIElement> bbspp$hidden;
     @Unique private boolean bbspp$applied;
     @Unique private boolean bbspp$overlayAttached;
+
+    @Inject(method = "setVisible", at = @At("TAIL"))
+    private void bbspp$clearHiddenFilmSelection(boolean visible, CallbackInfo ci)
+    {
+        if (!visible)
+        {
+            this.bbspp$clearFilmLibrarySelection();
+        }
+    }
+
+    @Override
+    public void bbspp$clearFilmLibrarySelection()
+    {
+        if (this.bbspp$columns != null)
+        {
+            this.bbspp$columns.clearSelection();
+        }
+    }
 
     @Override
     public void bbspp$syncFilmLibraryLayout()
@@ -108,6 +130,7 @@ public abstract class UIFilmLibraryLandingMixin extends UIElement implements IFi
         library.add(columns);
         this.card.add(library);
         this.bbspp$library = library;
+        this.bbspp$columns = columns;
 
         if (!overlay.hasParent())
         {
@@ -217,6 +240,7 @@ public abstract class UIFilmLibraryLandingMixin extends UIElement implements IFi
             pathList.bbspp$setFilmLibraryMode(false);
         }
 
+        this.bbspp$columns = null;
         this.bbspp$support = null;
         this.bbspp$list = null;
         this.bbspp$overlay = null;

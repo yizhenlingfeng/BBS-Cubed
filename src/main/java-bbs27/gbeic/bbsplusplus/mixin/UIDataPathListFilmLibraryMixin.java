@@ -1,8 +1,13 @@
 package gbeic.bbsplusplus.mixin;
 
 import gbeic.bbsplusplus.client.ui.film.FilmLibraryDefaultLocation;
+import gbeic.bbsplusplus.client.ui.film.FilmLibrarySelection;
+import gbeic.bbsplusplus.client.ui.film.FilmLibrarySupport;
 import gbeic.bbsplusplus.client.ui.film.IFilmLibraryPathList;
+import gbeic.bbsplusplus.settings.CubedAddonState;
+import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.ui.dashboard.list.UIDataPathList;
+import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIList;
 import mchorse.bbs_mod.utils.DataPath;
 import mchorse.bbs_mod.utils.NaturalOrderComparator;
@@ -31,6 +36,10 @@ public abstract class UIDataPathListFilmLibraryMixin extends UIList<DataPath> im
     @Shadow private DataPath path;
     @Shadow private DataPath previousPath;
 
+    @Unique private FilmLibrarySelection bbspp$packSelection;
+    @Unique private DataPath bbspp$packMenuTarget;
+    @Unique private boolean bbspp$multiBeforePack;
+    @Unique private boolean bbspp$packMultiActive;
     @Unique private boolean bbspp$filmLibraryMode;
     @Unique private boolean bbspp$applyDefaultWhenFilled;
     @Unique private boolean bbspp$sortDescending;
@@ -41,6 +50,140 @@ public abstract class UIDataPathListFilmLibraryMixin extends UIList<DataPath> im
     public UIDataPathListFilmLibraryMixin(Consumer<java.util.List<DataPath>> callback)
     {
         super(callback);
+    }
+
+    @Override
+    public void bbspp$enableFilmPackSelection()
+    {
+        this.bbspp$packSelection = new FilmLibrarySelection();
+    }
+
+    @Override
+    public FilmLibrarySelection bbspp$getFilmPackSelection()
+    {
+        return this.bbspp$packSelection;
+    }
+
+    @Override
+    public DataPath bbspp$getFilmPackMenuTarget()
+    {
+        return this.bbspp$packMenuTarget;
+    }
+
+    @Override
+    public void bbspp$clearFilmPackSelection()
+    {
+        this.bbspp$packMenuTarget = null;
+        if (this.bbspp$packSelection != null)
+        {
+            this.bbspp$packSelection.clear();
+            this.deselect();
+        }
+    }
+
+    @Unique
+    private boolean bbspp$packActive()
+    {
+        boolean enabled = this.bbspp$packSelection != null && !this.bbspp$filmLibraryMode && CubedAddonState.isEnabled();
+        if (enabled != this.bbspp$packMultiActive)
+        {
+            if (enabled)
+            {
+                this.bbspp$multiBeforePack = this.multi;
+                this.multi();
+            }
+            else
+            {
+                this.multi = this.bbspp$multiBeforePack;
+                this.bbspp$clearFilmPackSelection();
+            }
+            this.bbspp$packMultiActive = enabled;
+        }
+        if (enabled && this.bbspp$packSelection.bind(FilmLibrarySupport.worldSession()))
+        {
+            this.deselect();
+        }
+        return enabled;
+    }
+
+    @Inject(method = "subMouseClicked", at = @At("HEAD"), cancellable = true)
+    private void bbspp$selectFilmPackRows(UIContext context, CallbackInfoReturnable<Boolean> cir)
+    {
+        if (this.bbspp$packActive() && this.area.isInside(context) && context.mouseButton == 0
+            && (Window.isCtrlPressed() || Window.isShiftPressed()))
+        {
+            int index = this.getIndexAtCursor(context);
+            if (this.exists(index) && !this.list.get(index).folder)
+            {
+                this.applySelectionOnClick(index);
+                this.previousPath = null;
+                cir.setReturnValue(true);
+            }
+        }
+    }
+
+    @Override
+    protected void applySelectionOnClick(int index)
+    {
+        if (!this.bbspp$packActive() || this.list.get(index).folder)
+        {
+            super.applySelectionOnClick(index);
+            return;
+        }
+        DataPath clicked = this.list.get(index);
+        this.bbspp$packSelection.click(clicked, this.visible(), Window.isCtrlPressed(), Window.isShiftPressed());
+        this.bbspp$restorePackRows(clicked);
+    }
+
+    @Unique
+    private void bbspp$restorePackRows(DataPath first)
+    {
+        this.setCurrent(this.bbspp$packSelection.visibleRows(this.visible(), first));
+    }
+
+    @Override
+    public void filter(String query)
+    {
+        super.filter(query);
+        this.bbspp$refreshPackRows();
+    }
+
+    @Inject(method = {"fill", "goTo", "removeFile", "setCurrentFile"}, at = @At("RETURN"))
+    private void bbspp$restoreFilmPackSelection(CallbackInfo ci)
+    {
+        this.bbspp$refreshPackRows();
+    }
+
+    @Unique
+    private void bbspp$refreshPackRows()
+    {
+        if (this.bbspp$packActive())
+        {
+            this.bbspp$packSelection.retain(this.bbspp$getFilmLibraryAllFilms());
+            if (!this.bbspp$packSelection.isEmpty())
+            {
+                this.bbspp$restorePackRows(null);
+            }
+        }
+    }
+
+    @Inject(method = "mouseClickedContextMenu", at = @At("HEAD"))
+    private void bbspp$captureFilmPackMenuTarget(UIContext context, CallbackInfoReturnable<Boolean> cir)
+    {
+        this.bbspp$packMenuTarget = null;
+        if (!this.bbspp$packActive() || !this.area.isInside(context) || context.mouseButton != 1 || context.hasContextMenu())
+        {
+            return;
+        }
+        int index = this.getIndexAtCursor(context);
+        if (this.exists(index) && !this.list.get(index).folder)
+        {
+            this.bbspp$packMenuTarget = this.list.get(index);
+            if (this.bbspp$packSelection.contains(this.bbspp$packMenuTarget))
+            {
+                this.bbspp$restorePackRows(this.bbspp$packMenuTarget);
+            }
+        }
     }
 
     @Override

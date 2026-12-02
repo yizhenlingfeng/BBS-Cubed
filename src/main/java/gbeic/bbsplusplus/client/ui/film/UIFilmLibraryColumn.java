@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.client.ui.film;
 
+import gbeic.bbsplusplus.client.filmpack.FilmPackMenus;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.L10n;
@@ -39,7 +40,7 @@ public class UIFilmLibraryColumn extends UIElement
     private final boolean searchMode;
     private final String query;
 
-    private DataPath selected;
+    private DataPath selectedFolder;
     private DataPath contextPath;
     private boolean contextFolder;
     private DataPath lastClickPath;
@@ -102,9 +103,11 @@ public class UIFilmLibraryColumn extends UIElement
             }
             else
             {
-                menu.action(Icons.FILM, UIKeys.PANELS_CONTEXT_OPEN, () -> this.view.support().openFilm(this.contextPath));
-                menu.action(Icons.EDIT, UIKeys.GENERAL_RENAME, () -> this.view.support().renameFilm(this.contextPath));
-                menu.action(Icons.REMOVE, UIKeys.GENERAL_REMOVE, () -> this.view.support().removeFilm(this.contextPath));
+                DataPath clicked = this.contextPath.copy();
+                menu.action(Icons.FILM, L10n.lang("bbspp.ui.film.library.open_film"), () -> this.view.support().openFilm(clicked));
+                menu.action(Icons.EDIT, UIKeys.GENERAL_RENAME, () -> this.view.support().renameFilm(clicked));
+                menu.action(Icons.REMOVE, UIKeys.GENERAL_REMOVE, () -> this.view.support().removeFilm(clicked));
+                FilmPackMenus.addExport(menu, this, this.view.support(), this.view.selection(), clicked);
             }
         });
     }
@@ -134,9 +137,9 @@ public class UIFilmLibraryColumn extends UIElement
             this.films.addAll(this.view.support().getFilms(this.folder));
         }
 
-        if (this.selected != null && !this.folders.contains(this.selected) && !this.films.contains(this.selected))
+        if (!this.folders.contains(this.selectedFolder))
         {
-            this.selected = null;
+            this.selectedFolder = null;
         }
 
         this.scroll.setSize(this.rows());
@@ -197,7 +200,7 @@ public class UIFilmLibraryColumn extends UIElement
             if (y >= this.listArea.y && y + ROW_HEIGHT <= this.listArea.ey())
             {
                 boolean dropTarget = drop != null && drop.equals(path);
-                boolean picked = this.selected != null && this.selected.equals(path);
+                boolean picked = path.equals(this.selectedFolder);
                 boolean hovered = !dropTarget && this.isRowHovered(context, y);
 
                 if (dropTarget)
@@ -237,7 +240,7 @@ public class UIFilmLibraryColumn extends UIElement
             if (y >= this.listArea.y && y + ROW_HEIGHT <= this.listArea.ey())
             {
                 boolean dropTarget = drop != null && drop.equals(this.folder);
-                boolean picked = this.selected != null && this.selected.equals(path);
+                boolean picked = this.view.selection().contains(path);
                 boolean hovered = !dropTarget && this.isRowHovered(context, y);
 
                 /* 拖放到整列时，影片行随列一起亮起，但没有投放目标的强调条 */
@@ -329,19 +332,27 @@ public class UIFilmLibraryColumn extends UIElement
 
         if (path == null)
         {
-            this.selected = null;
+            this.selectedFolder = null;
+            this.view.selection().clear();
 
             return true;
         }
 
         if (this.isFolder(path))
         {
-            this.selected = path;
+            this.selectedFolder = path;
             this.view.openFolder(this, path);
         }
         else
         {
-            this.selected = path;
+            boolean ctrl = Window.isCtrlPressed();
+            boolean shift = Window.isShiftPressed();
+            this.view.selection().click(path, this.films, ctrl, shift);
+            if (ctrl || shift)
+            {
+                this.lastClickPath = null;
+                return true;
+            }
 
             long now = System.currentTimeMillis();
 
