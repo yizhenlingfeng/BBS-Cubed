@@ -83,7 +83,7 @@ Select at least two films, right-click one of them, and click **Export film pack
 
 Click **Save as…** to create a ZIP with native BBS film files and the local assets that can be packaged. Both export options are independent and off by default.
 
-- Enable **Export with current world** and confirm to save and quit the current single-player world. The ZIP includes its dimensions, terrain, entities, data packs, and player data. The world snapshot excludes the original film library, lock files, temporary files, and the Voxy cache at the root of the save.
+- Enable **Export with current world** and confirm to save and quit the current single-player world. The ZIP includes its dimensions, terrain, entities, data packs, and player data. The snapshot skips the original film library, lock files, temporary files, and the `voxy/` cache directory at the root of the save. The Voxy cache stays in the original save.
 - Enable **Also export a model pack** to create a separate ZIP ending in `-models.zip` in the same folder.
 
 ### Asset Import from the Title Screen
@@ -335,7 +335,8 @@ Scan the author’s reward code with WeChat. Select an image to view it at full 
 
 #### 3.7 (Model presets and background auto-save)
 
-- Added [film pack export](#film-selection-and-statistics-preview) to the native BBS and Cubed film libraries. Select films across folders, inspect dependencies grouped by ID, and export the films and local assets. You can also include a single-player world snapshot with the Voxy cache excluded, or save a separate model pack.
+- Added [film pack export](#film-selection-and-statistics-preview) to the native BBS and Cubed film libraries. Select films across folders, inspect dependencies grouped by ID, and export the films and local assets. You can also include a single-player world snapshot or save a separate model pack.
+- Fixed film pack exports interrupted by Voxy cache updates during world shutdown. World snapshots skip the `voxy/` directory at the root of the save.
 - Added [asset import from the title screen](#asset-import-from-the-title-screen). Use the icon to preview and import model ZIPs or install a film ZIP with a world snapshot as a new single-player save.
 - Added [ZIP model pack import and export](#model-pack-import-and-export) to the native BBS and Cubed model lists. Export model folders and user categories together, preview files, and select what to import. If a model with the same key already exists locally, you can import its category on its own.
 - Auto-save batches consecutive changes and reads, compares, and writes presets in the background to reduce interruptions while editing.

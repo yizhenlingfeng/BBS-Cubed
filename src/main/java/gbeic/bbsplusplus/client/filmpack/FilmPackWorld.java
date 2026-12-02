@@ -163,8 +163,7 @@ record FilmPackWorld(Path root, String name)
 
     private static boolean excludedFromSnapshot(String path)
     {
-        String lower = path.toLowerCase(Locale.ROOT);
-        return lower.equals("voxy") || lower.startsWith("voxy/") || excluded(path);
+        return path.equalsIgnoreCase("voxy") || excluded(path);
     }
 
     static boolean excluded(String path)
