@@ -1,5 +1,8 @@
 package gbeic.bbsplusplus.mixin;
 
+import gbeic.bbsplusplus.client.modelpack.ModelPackMenus;
+import gbeic.bbsplusplus.settings.CubedAddonState;
+import gbeic.bbsplusplus.ui.morphing.UIBBSPPFormCategory;
 import gbeic.bbsplusplus.ui.morphing.BlockbenchUIKeys;
 import gbeic.bbsplusplus.ui.morphing.DisabledContextAction;
 import gbeic.bbsplusplus.util.BlockbenchLauncher;
@@ -8,8 +11,10 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.ui.forms.UIFormList;
 import mchorse.bbs_mod.ui.forms.categories.UIFormCategory;
+import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -30,6 +35,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = UIFormCategory.class, remap = false)
 public abstract class UIFormCategoryMixin
 {
+    @Shadow private Form contextForm;
+
+    @Shadow
+    private boolean isHiddenBySearch()
+    {
+        throw new AssertionError();
+    }
+
     @Inject(method = "<init>", at = @At("TAIL"), remap = false)
     private void bbspp$addEditInBlockbench(FormCategory category, UIFormList list, CallbackInfo ci)
     {
@@ -45,6 +58,24 @@ public abstract class UIFormCategoryMixin
          * 导致分类里没选中任何模型时右键菜单找不到该项。 */
         self.context((menu) ->
         {
+            if (!CubedAddonState.isEnabled())
+            {
+                return;
+            }
+
+            UIContext context = self.getContext();
+            if (this.contextForm == null && context != null && context.mouseButton == 1 && self.area.isInside(context)
+                && !this.isHiddenBySearch())
+            {
+                boolean header = self instanceof UIBBSPPFormCategory enhanced
+                    ? enhanced.isCategoryHeader(context)
+                    : self.getLayout().isHeader(context.mouseY - self.area.y);
+                if (!header)
+                {
+                    ModelPackMenus.addImport(menu, list);
+                }
+            }
+            ModelPackMenus.addExport(menu, list, this.contextForm);
             Form selected = self.getContextForm();
 
             if (!(selected instanceof ModelForm modelForm))

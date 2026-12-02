@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.mixin.client;
 
+import gbeic.bbsplusplus.client.modelpack.ModelPackInstall;
 import gbeic.bbsplusplus.client.ui.presets.ModelPresetReload;
 import mchorse.bbs_mod.cubic.model.ModelManager;
 import mchorse.bbs_mod.utils.watchdog.IWatchDogListener;
@@ -18,6 +19,10 @@ public abstract class PresetWatchDogMixin
         target = "Lmchorse/bbs_mod/utils/watchdog/IWatchDogListener;accept(Ljava/nio/file/Path;Lmchorse/bbs_mod/utils/watchdog/WatchDogEvent;)V"))
     private void bbspp$routePresetEvent(IWatchDogListener listener, Path path, WatchDogEvent event)
     {
+        if (listener instanceof ModelManager && ModelPackInstall.alreadyRefreshed(path, event))
+        {
+            return;
+        }
         if (!ModelPresetReload.isPresetEvent(path))
         {
             listener.accept(path, event);

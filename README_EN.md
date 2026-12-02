@@ -254,6 +254,14 @@ When "New movie library interface" is enabled, the movie panel home is replaced 
 - Each model block keeps its own auto-save setting, target, and pending changes. When a form switches models, queued saves use the data captured before the switch. Models with the same preset group share a library. Explicitly binding two blocks to the same preset writes to the same entry.
 - Open Preset Folder sits to the left of Remove in the IK, physics chain, bone constraint, pose, shape key, and Morph mapping preset menus. Adding, editing, or deleting IK, physics chain, bone constraint, or pose preset files outside the game refreshes the menu. Reapply a preset to load its updated settings into a form.
 
+### Model Pack Import and Export
+
+Both the native BBS and Cubed model lists support ZIP model packs.
+
+- **Export.** Select two or more model forms, right-click one of them, and choose **Export Model Pack**. The ZIP contains the complete model folders, including nested models, textures, animations, and presets. Selected forms from user categories retain their settings and order within those categories. Provide any resources referenced outside the model folders separately.
+- **Import.** Right-click an empty area of the model list, choose **Import Model Pack**, and select a ZIP. Expand the folders in the preview to inspect files and category members, then select the models and user categories to install. The preview marks file conflicts and preserves existing files.
+- **Import categories only.** If BBS already recognizes a local model with the same key as a model in the pack, select a user category that contains it. The new category references the local model and leaves its files intact.
+
 ### Vanilla Fixes
 
 | Feature                          | Description                                                                                                                                       |
@@ -310,6 +318,7 @@ Scan the author’s reward code with WeChat. Select an image to view it at full 
 
 #### 3.7 (Model presets and background auto-save)
 
+- Added [ZIP model pack import and export](#model-pack-import-and-export) to the native BBS and Cubed model lists. Export model folders and user categories together, preview files, and select what to import. If a model with the same key already exists locally, you can import its category on its own.
 - Auto-save batches consecutive changes and reads, compares, and writes presets in the background to reduce interruptions while editing.
 - Each model block and model has its own auto-save binding. Switching models keeps pending changes with their original preset.
 - Preset rows now show their auto-save status on the right, and preset menus include an Open Preset Folder button.

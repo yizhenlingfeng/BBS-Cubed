@@ -240,9 +240,17 @@ public class UIBBSPPFormList extends UIFormList
     @Override
     public void setupForms(FormCategories formsCategories)
     {
-        super.setupForms(formsCategories);
+        if (this.sidebar == null)
+        {
+            super.setupForms(formsCategories);
+            return;
+        }
 
-        if (this.sidebar == null) return;
+        String query = this.search.getText();
+        String currentSelectionId = this.sidebar.selected == null
+            ? (query.isBlank() ? MorphingDefaultCategory.get() : this.previousSelectionId)
+            : this.sidebar.selected.id;
+        super.setupForms(formsCategories);
 
         List<UIFormCategory> allCats = ((UIFormListAccessor) this).getCategories();
 
@@ -281,8 +289,6 @@ public class UIBBSPPFormList extends UIFormList
             ((UIFormListAccessor) this).setRecent(recentCat);
         }
 
-        String currentSelectionId = MorphingDefaultCategory.get();
-
         // 填充侧边栏
         this.sidebar.clear();
         this.sidebar.addItem(null, MorphingDefaultCategory.HOME, L10n.lang("bbs.ui.bbspp.morph.home").get(), true);
@@ -300,6 +306,11 @@ public class UIBBSPPFormList extends UIFormList
         if (this.sidebar.selected == null)
         {
             this.sidebar.select(MorphingDefaultCategory.HOME);
+        }
+        if (!query.isBlank())
+        {
+            this.search.setText(query);
+            ((UIFormListAccessor) this).bbspp$applySearch(query);
         }
 
         this.resize();

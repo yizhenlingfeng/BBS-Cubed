@@ -1,0 +1,29 @@
+package gbeic.bbsplusplus.client.modelpack;
+
+import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.resources.Link;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.nio.file.Path;
+
+final class BbsModelPackAccess
+{
+    private BbsModelPackAccess()
+    {}
+
+    static Path modelFolder(String key)
+    {
+        var folder = BBSModClient.getModels().getModelFolder(key);
+        return folder == null ? null : folder.toPath();
+    }
+
+    static boolean isModelResource(String path)
+    {
+        return BBSModClient.getModels().isRelodable(Link.assets(path));
+    }
+
+    static String version()
+    {
+        return FabricLoader.getInstance().getModContainer("bbs").map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse(null);
+    }
+}

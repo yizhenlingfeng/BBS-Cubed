@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.ui.morphing;
 
+import gbeic.bbsplusplus.mixin.ModelPackFormCategoryAccessor;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.cubic.CubicLoader;
@@ -10,10 +11,12 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.categories.FormCategory;
 import mchorse.bbs_mod.forms.categories.ModelFormCategory;
+import mchorse.bbs_mod.forms.categories.RecentFormCategory;
 import mchorse.bbs_mod.forms.categories.UserFormCategory;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
+import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.forms.UIFormList;
 import mchorse.bbs_mod.ui.forms.categories.UIFormCategory;
@@ -107,6 +110,25 @@ public class UIBBSPPFormCategory extends UIFormCategory
                 }
             });
         });
+
+        if (category instanceof RecentFormCategory)
+        {
+            this.context(menu ->
+            {
+                this.pasteFormAction(menu);
+                Form form = this.getContextForm();
+                if (form != null)
+                {
+                    menu.action(Icons.TRASH, UIKeys.FORMS_CATEGORIES_CONTEXT_REMOVE_ALL_FORM, Colors.RED, () ->
+                    {
+                        this.category.clearForms();
+                        this.select(null, false);
+                        this.list.reconcile();
+                    });
+                    this.removeFormAction(menu, form);
+                }
+            });
+        }
     }
 
     @Override
@@ -212,10 +234,15 @@ public class UIBBSPPFormCategory extends UIFormCategory
         return height;
     }
 
+    public boolean isCategoryHeader(UIContext context)
+    {
+        return context.mouseY - this.area.y < HEADER_H;
+    }
+
     @Override
     public boolean subMouseClicked(UIContext context)
     {
-        if (!this.area.isInside(context))
+        if (!this.area.isInside(context) || (this.hasSearch() && this.getForms().isEmpty()))
         {
             return false;
         }
@@ -228,9 +255,9 @@ public class UIBBSPPFormCategory extends UIFormCategory
         int cellH = this.getCellHeight();
 
         /* 点击标题栏：切换展开/折叠 */
-        if (my < 0)
+        if (this.isCategoryHeader(context))
         {
-            if (mx > 30 && mx < 30 + context.batcher.getFont().getWidth(this.category.getProcessedTitle()))
+            if (context.mouseButton == 0 && mx > 30 && mx < 30 + context.batcher.getFont().getWidth(this.category.getProcessedTitle()))
             {
                 this.category.visible.set(!this.category.visible.get());
                 return true;
@@ -248,35 +275,46 @@ public class UIBBSPPFormCategory extends UIFormCategory
         int col = mx / cellW;
         int row = my / cellH;
 
-        if (col < 0 || col >= cols)
+        int index = col < cols ? row * cols + col : -1;
+        List<Form> forms = this.getForms();
+        Form form = index >= 0 && index < forms.size() ? forms.get(index) : null;
+
+        if (context.mouseButton == 1)
+        {
+            ((ModelPackFormCategoryAccessor) this).bbspp$setContextForm(form);
+            if (form != null && (!this.list.selection.isGroup() || !this.list.selection.contains(form)))
+            {
+                this.select(form, true);
+            }
+            return false;
+        }
+        if (context.mouseButton != 0)
         {
             return super.subMouseClicked(context);
         }
-
-        int index = row * cols + col;
-        List<Form> forms = this.getForms();
-
-        if (index >= 0 && index < forms.size())
+        if (form == null)
         {
-            Form form = forms.get(index);
-
-            if (context.mouseButton == 0)
+            if (!Window.isShiftPressed() && !Window.isCtrlPressed())
             {
-                /* 左键：选中模型并记录拖拽起点（toggle=true 通知 palette） */
-                this.select(form, true);
-                draggingForm = form;
-                return true;
+                this.list.selection.clear();
             }
-            else if (context.mouseButton == 1)
-            {
-                /* 右键：选中模型，但返回 false 不消费事件，让框架显示右键菜单。
-                 * 不调用 super.subMouseClicked() 避免使用原版网格尺寸重新计算导致取消选中。 */
-                this.select(form, true);
-                return false;
-            }
+            return false;
         }
-
-        return super.subMouseClicked(context);
+        if (Window.isShiftPressed())
+        {
+            this.list.selection.range(form, this.category, forms);
+        }
+        else if (Window.isCtrlPressed())
+        {
+            this.list.selection.toggle(form, this.category);
+        }
+        else
+        {
+            this.list.selection.set(form, this.category);
+            this.select(form, true);
+            draggingForm = form;
+        }
+        return true;
     }
 
     @Override
@@ -338,7 +376,7 @@ public class UIBBSPPFormCategory extends UIFormCategory
             {
                 int cellX = this.area.x + x;
                 int cellY = this.area.y + y;
-                boolean selected = this.selected == form;
+                boolean selected = this.selected == form || this.list.selection.contains(form);
 
                 /* 裁剪区域 */
                 context.batcher.clip(cellX, cellY, cellX + cellW, cellY + cellH, context);
