@@ -6,6 +6,7 @@ import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UILabelList;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
@@ -69,8 +70,7 @@ final class UIModelPackPreview extends UIElement
     private final UILabelList<Row> rows;
     private final UILabel summary;
     private final UIButton apply;
-    private final UIButton all;
-    private final UIButton none;
+    private final UIIcon toggleAll;
     private final UITextbox filename;
     private UIOverlayPanel overlay;
     private Tab tab = Tab.MODELS;
@@ -121,13 +121,23 @@ final class UIModelPackPreview extends UIElement
         }
 
         UILabel packageName = this.label(IKey.constant(source), 3);
+        packageName.tooltip(packageName.label);
         UILabel target = this.label(this.importing ? key("target").format(destination) : key("external"), 17);
-        packageName.tooltip(IKey.constant(source));
         target.tooltip(target.label);
-        UIButton models = this.button("models", 0F, 0.25F, () -> this.show(Tab.MODELS, null));
-        UIButton categories = this.button("categories", 0.25F, 0.29F, () -> this.show(Tab.CATEGORIES, null));
-        this.all = this.button("all", 0.54F, 0.23F, () -> this.selectAll(true));
-        this.none = this.button("clear", 0.77F, 0.23F, () -> this.selectAll(false));
+        UIButton models = this.tabButton("models", () -> this.show(Tab.MODELS, null));
+        UIButton categories = this.tabButton("categories", () -> this.show(Tab.CATEGORIES, null));
+        if (this.importing)
+        {
+            models.x(6).w(0.5F, -20);
+            categories.x(0.5F, -10).w(0.5F, -20);
+        }
+        else
+        {
+            models.x(6).w(0.25F, -10);
+            categories.x(0.25F, 6).w(0.29F, -10);
+        }
+        this.toggleAll = new UIIcon(Icons.SQUARE, ignored -> this.toggleAllModels());
+        this.toggleAll.relative(this).x(1F, -26).y(34).wh(20, 20);
         this.rows = new PreviewRows(list ->
         {
             if (!this.busy && !list.isEmpty() && list.get(0).value.action() != null)
@@ -147,7 +157,7 @@ final class UIModelPackPreview extends UIElement
         this.apply = new UIButton(key(this.importing ? "install" : "save"), button -> confirm.accept(this));
         this.apply.relative(this).x(1F, -6).anchorX(1F).y(1F, -26).w(inline ? 1F : 0.68F, inline ? -12 : 0).h(20);
         this.apply.tooltip(() -> this.apply.label.get());
-        this.add(packageName, target, models, categories, this.all, this.none, this.rows, this.summary, this.filename, this.apply);
+        this.add(packageName, target, models, categories, this.toggleAll, this.rows, this.summary, this.filename, this.apply);
         if (!inline)
         {
             UIButton cancel = new UIButton(key("cancel"), button -> this.close());
@@ -164,11 +174,12 @@ final class UIModelPackPreview extends UIElement
         return label;
     }
 
-    private UIButton button(String title, float x, float width, Runnable action)
+    private UIButton tabButton(String title, Runnable action)
     {
-        UIButton button = new UIButton(key(title), ignored -> action.run());
-        button.relative(this).x(x, 6).y(34).w(width, -10).h(20);
-        button.tooltip(key(title));
+        IKey label = key(title);
+        UIButton button = new UIButton(label, ignored -> action.run());
+        button.relative(this).y(34).h(20);
+        button.tooltip(label);
         return button;
     }
 
@@ -201,9 +212,9 @@ final class UIModelPackPreview extends UIElement
         this.updateSummary();
     }
 
-    private void selectAll(boolean value)
+    private void toggleAllModels()
     {
-        this.selection.selectAll(value);
+        this.selection.selectAll(!this.selection.allModelsSelected());
         this.rebuild(null);
     }
 
@@ -235,8 +246,6 @@ final class UIModelPackPreview extends UIElement
         {
             lines.stream().filter(line -> focus.equals(line.value.id())).findFirst().ifPresent(this.rows::setCurrentScroll);
         }
-        this.all.setVisible(this.importing && this.tab == Tab.MODELS);
-        this.none.setVisible(this.importing && this.tab == Tab.MODELS);
         this.updateSummary();
     }
 
@@ -255,6 +264,9 @@ final class UIModelPackPreview extends UIElement
             this.summary.label = key("counts").format(chosen.models().size(), chosen.categories().size(), chosen.members());
             this.apply.label = key("install_counts").format(chosen.models().size(), chosen.categories().size(), chosen.members());
             this.apply.setEnabled(!this.busy && !chosen.isEmpty());
+            boolean allSelected = this.selection.allModelsSelected();
+            this.toggleAll.both(Mark.checked(allSelected).icon);
+            this.toggleAll.tooltip(key(allSelected ? "clear" : "all"));
         }
         else
         {
@@ -265,8 +277,9 @@ final class UIModelPackPreview extends UIElement
         {
             this.summary.label = key("working");
         }
-        this.all.setEnabled(this.all.isVisible() && !this.busy);
-        this.none.setEnabled(this.none.isVisible() && !this.busy);
+        boolean showToggle = this.importing && this.tab == Tab.MODELS;
+        this.toggleAll.setVisible(showToggle);
+        this.toggleAll.setEnabled(showToggle && !this.busy && this.selection.hasSelectableModels());
         this.filename.setEnabled(!this.importing && !this.busy);
     }
 

@@ -7,7 +7,6 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.input.KeyInput;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.math.ColorHelper;
 import org.lwjgl.glfw.GLFW;
 
@@ -33,10 +32,9 @@ final class TitleMenuInput
 
     static class IconButton extends ButtonWidget
     {
-        private static final int ICON_SIZE = 12;
-        private final Identifier icon;
+        private final TitleMenuButtons.TextureRegion icon;
 
-        IconButton(int x, int y, int width, int height, net.minecraft.text.Text label, Identifier icon, PressAction action)
+        IconButton(int x, int y, int width, int height, net.minecraft.text.Text label, TitleMenuButtons.TextureRegion icon, PressAction action)
         {
             super(x, y, width, height, label, action, DEFAULT_NARRATION_SUPPLIER);
             this.icon = icon;
@@ -46,10 +44,10 @@ final class TitleMenuInput
         protected void drawIcon(DrawContext context, int mouseX, int mouseY, float delta)
         {
             this.drawButton(context);
-            int x = this.getX() + (this.getWidth() - ICON_SIZE) / 2;
-            int y = this.getY() + (this.getHeight() - ICON_SIZE) / 2;
-            context.drawTexture(RenderPipelines.GUI_TEXTURED, this.icon, x, y, 0F, 0F,
-                ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE, ColorHelper.getWhite(this.alpha));
+            int x = this.getX() + (this.getWidth() - this.icon.width()) / 2;
+            int y = this.getY() + (this.getHeight() - this.icon.height()) / 2;
+            context.drawTexture(RenderPipelines.GUI_TEXTURED, this.icon.texture(), x, y, this.icon.u(), this.icon.v(),
+                this.icon.width(), this.icon.height(), this.icon.textureWidth(), this.icon.textureHeight(), ColorHelper.getWhite(this.alpha));
         }
     }
 }

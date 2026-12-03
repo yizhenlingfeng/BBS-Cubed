@@ -46,6 +46,7 @@ public final class ModelPackSelection
     private final ModelPackManifest manifest;
     private final Set<String> modelKeys = new LinkedHashSet<>();
     private final Map<String, Conflict> conflicts;
+    private final int selectableModelCount;
     private final Set<String> selected = new LinkedHashSet<>();
     private final Set<String> categories = new LinkedHashSet<>();
 
@@ -66,6 +67,7 @@ public final class ModelPackSelection
         }
         this.conflicts = Collections.unmodifiableMap(conflicts);
         this.selectAll(true);
+        this.selectableModelCount = this.selected.size();
         manifest.categories().forEach(category -> this.categories.add(category.sourceId()));
     }
 
@@ -82,6 +84,16 @@ public final class ModelPackSelection
     public boolean categorySelected(String sourceId)
     {
         return this.categories.contains(sourceId);
+    }
+
+    boolean hasSelectableModels()
+    {
+        return this.selectableModelCount > 0;
+    }
+
+    boolean allModelsSelected()
+    {
+        return this.selected.size() == this.selectableModelCount && this.hasSelectableModels();
     }
 
     public void selectAll(boolean value)

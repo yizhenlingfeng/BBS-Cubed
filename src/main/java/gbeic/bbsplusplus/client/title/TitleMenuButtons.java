@@ -1,6 +1,8 @@
 package gbeic.bbsplusplus.client.title;
 
 import gbeic.bbsplusplus.settings.CubedAddonState;
+import mchorse.bbs_mod.ui.utils.icons.Icon;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.fabric.api.event.Event;
@@ -21,10 +23,9 @@ public final class TitleMenuButtons
 {
     static final String IMPORT_KEY = "bbspp.title.asset_import";
     private static final String PLUGINS_KEY = "button.plugins-menu.title";
-    private static final Identifier BBS_ICON = Identifier.tryParse("bbspp:textures/gui/title/bbs.png");
-    private static final Identifier PLUGINS_ICON = Identifier.tryParse("plugins-menu:textures/gui/title_menu.png");
-    private static final Identifier PLUGINS_FALLBACK_ICON = Identifier.tryParse("bbspp:textures/gui/title/plugins.png");
-    private static final Identifier IMPORT_ICON = Identifier.tryParse("bbspp:textures/gui/title/import.png");
+    private static final TextureRegion BBS_ICON = new TextureRegion(Identifier.tryParse("bbs:assets/textures/icon.png"), 16);
+    private static final TextureRegion PLUGINS_ICON = new TextureRegion(Identifier.tryParse("plugins-menu:textures/gui/title_menu.png"), 12);
+    private static final TextureRegion IMPORT_ICON = TextureRegion.fromAtlas(Icons.DOWNLOAD);
     private static final int GAP = 4;
 
     private TitleMenuButtons()
@@ -89,7 +90,7 @@ public final class TitleMenuButtons
             }
         }
 
-        Bounds standalone = freeSlot(pluginsLoaded ? slot.shift(-slot.width() - GAP, 0) : slot, title.width, buttons);
+        Bounds standalone = freeSlot(slot, title.width, buttons);
         if (standalone != null)
         {
             Shortcut entry = new Shortcut(standalone, Text.translatable(IMPORT_KEY), IMPORT_ICON,
@@ -123,6 +124,20 @@ public final class TitleMenuButtons
         return button.getMessage().getContent() instanceof TranslatableTextContent text && text.getKey().equals(key);
     }
 
+    record TextureRegion(Identifier texture, int u, int v, int width, int height, int textureWidth, int textureHeight)
+    {
+        TextureRegion(Identifier texture, int size)
+        {
+            this(texture, 0, 0, size, size, size, size);
+        }
+
+        static TextureRegion fromAtlas(Icon icon)
+        {
+            return new TextureRegion(Identifier.tryParse("bbs:assets/" + icon.texture.path),
+                icon.x, icon.y, icon.w, icon.h, icon.textureW, icon.textureH);
+        }
+    }
+
     private record Bounds(int x, int y, int width, int height)
     {
         static Bounds of(ClickableWidget widget)
@@ -153,7 +168,7 @@ public final class TitleMenuButtons
     {
         Group owner;
 
-        Shortcut(Bounds bounds, net.minecraft.text.Text label, Identifier icon, Runnable action)
+        Shortcut(Bounds bounds, net.minecraft.text.Text label, TextureRegion icon, Runnable action)
         {
             super(bounds.x(), bounds.y(), bounds.width(), bounds.height(), label, icon, button -> action.run());
             this.setTooltip(Tooltip.of(label));
@@ -204,8 +219,8 @@ public final class TitleMenuButtons
                 this.showChildren(CubedAddonState.isEnabled());
             });
             this.primary.owner = this;
-            Identifier pluginIcon = client.getResourceManager().getResource(PLUGINS_ICON).isPresent()
-                ? PLUGINS_ICON : PLUGINS_FALLBACK_ICON;
+            TextureRegion pluginIcon = client.getResourceManager().getResource(PLUGINS_ICON.texture()).isPresent()
+                ? PLUGINS_ICON : TextureRegion.fromAtlas(Icons.GEAR);
             this.plugins = new Shortcut(pluginsSlot, pluginsLabel, pluginIcon, () -> TitleMenuInput.press(original));
             this.assets = new Shortcut(assetsSlot, assetsLabel, IMPORT_ICON, () -> TitleAssetImportMenu.open(title));
             buttons.addAll(buttons.indexOf(original) + 1, List.of(this.primary, this.plugins, this.assets));

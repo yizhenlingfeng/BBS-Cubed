@@ -88,7 +88,7 @@ Click **Save as…** to create a ZIP with native BBS film files and the local as
 
 ### Asset Import from the Title Screen
 
-With BBS Plugins Menu installed, hover over or focus the cube icon on the Minecraft title screen to reveal the Plugins Menu and Asset Import icons. When using Cubed on its own, open Asset Import directly from the download icon. Hover over an icon to see its name.
+When BBS Plugins Menu shares the title screen entry, hover over the BBS icon or focus it with the keyboard to reveal Plugins Menu and Asset Import. When Asset Import appears on its own, click the download icon to the left of Realms, directly above the language button. Hover over an icon to see its name.
 
 Open **BBS Asset Import**, click **Add ZIP files**, and select a pack on the right to preview it on the left. For a model pack, select the models and categories you want to install. For a film pack with a world snapshot, select **Import world and films** and confirm. The films and local assets are installed in a new save you can open from **Singleplayer**.
 
@@ -276,7 +276,7 @@ Open **BBS Asset Import**, click **Add ZIP files**, and select a pack on the rig
 Both the native BBS and Cubed model lists support ZIP model packs.
 
 - **Export.** Select two or more model forms, right-click one of them, and choose **Export Model Pack**. The ZIP contains the complete model folders, including nested models, textures, animations, and presets. Selected forms from user categories retain their settings and order within those categories. Provide any resources referenced outside the model folders separately.
-- **Import.** Right-click an empty area of the model list, choose **Import Model Pack**, and select a ZIP. Expand the folders in the preview to inspect files and category members, then select the models and user categories to install. The preview marks file conflicts and preserves existing files.
+- **Import.** Right-click an empty area of the model list, choose **Import Model Pack**, and select a ZIP. Expand the folders in the preview to inspect files and category members, then use the equal-width **Models** and **Categories** tabs to choose what to install. Click the checkbox icon next to **Models** to select all eligible models. If all are already selected, clicking it clears the selection. The preview marks file conflicts and preserves existing files.
 - **Import categories only.** If BBS already recognizes a local model with the same key as a model in the pack, select a user category that contains it. The new category references the local model and leaves its files intact.
 
 ### Vanilla Fixes
@@ -337,8 +337,8 @@ Scan the author’s reward code with WeChat. Select an image to view it at full 
 
 - Added [film pack export](#film-selection-and-statistics-preview) to the native BBS and Cubed film libraries. Select films across folders, inspect dependencies grouped by ID, and export the films and local assets. You can also include a single-player world snapshot or save a separate model pack.
 - Fixed film pack exports interrupted by Voxy cache updates during world shutdown. World snapshots skip the `voxy/` directory at the root of the save.
-- Added [asset import from the title screen](#asset-import-from-the-title-screen). Use the icon to preview and import model ZIPs or install a film ZIP with a world snapshot as a new single-player save.
-- Added [ZIP model pack import and export](#model-pack-import-and-export) to the native BBS and Cubed model lists. Export model folders and user categories together, preview files, and select what to import. If a model with the same key already exists locally, you can import its category on its own.
+- Added [asset import from the title screen](#asset-import-from-the-title-screen). The shared entry uses the native BBS icon, and Asset Import uses the BBS download icon. The standalone import button sits above the language button. Preview and import model ZIPs or install a film ZIP with a world snapshot as a new single-player save.
+- Added [ZIP model pack import and export](#model-pack-import-and-export) to the native BBS and Cubed model lists. Export model folders and user categories together, preview files, and select what to import. The Models and Categories tabs are equally wide, and the checkbox icon selects or clears all eligible models. If a model with the same key already exists locally, you can import its category on its own.
 - Auto-save batches consecutive changes and reads, compares, and writes presets in the background to reduce interruptions while editing.
 - Each model block and model has its own auto-save binding. Switching models keeps pending changes with their original preset.
 - Preset rows now show their auto-save status on the right, and preset menus include an Open Preset Folder button.
