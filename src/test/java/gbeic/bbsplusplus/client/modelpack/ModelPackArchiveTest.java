@@ -132,6 +132,59 @@ class ModelPackArchiveTest
     }
 
     @Test
+    void sharesBuiltInFormsWithoutIncludingPluginGeometry() throws IOException
+    {
+        var model = ModelPackManifest.Model.builtIn("emoticons/steve_simple", "bbs");
+        var appearance = member(model.modelKey(), "Steve variant");
+        var category = new ModelPackManifest.Category("built-in", "Built-in forms", List.of(appearance));
+        var plan = ModelPackArchive.scan(Map.of(), List.of(model), List.of(category), "2.8", ModelPackArchiveTest::isModel);
+        Path archive = this.temp.resolve("built-in.zip");
+        ModelPackArchive.write(archive, plan, ModelPackArchiveTest::isModel);
+        var inspected = ModelPackArchive.inspect(archive, ModelPackArchiveTest::isModel);
+        assertEquals(plan.manifest(), inspected.manifest());
+        assertTrue(inspected.files().isEmpty());
+        assertEquals("bbs", inspected.manifest().entries().get(0).pluginId());
+
+        var status = new ModelPackSelection.Conflict(ModelPackSelection.ConflictKind.BUILTIN_MODEL, "bbs");
+        var chosen = new ModelPackSelection(inspected.manifest(), Map.of(model.modelKey(), status)).freeze();
+        assertTrue(chosen.roots().isEmpty());
+        assertEquals(List.of(category), chosen.categories());
+        ModelPackArchive.extract(archive, inspected, chosen.roots(), Files.createDirectory(this.temp.resolve("reference-stage")));
+
+        String manifest = new String(plan.manifest().encode(), StandardCharsets.UTF_8);
+        assertRejected(INVALID_ARCHIVE, zip("bundled-payload.zip", manifest,
+            "content/models/emoticons/steve_simple/copied.png", 0100644));
+        var invalid = JsonParser.parseString(manifest).getAsJsonObject();
+        invalid.getAsJsonArray("entries").get(0).getAsJsonObject().addProperty("pluginId", "Bad Plugin");
+        assertRejected(INVALID_MANIFEST, zip("invalid-plugin.zip", invalid.toString(), null, 0));
+    }
+
+    @Test
+    void missingPluginMemberLeavesItsLocalParentAndTheRestOfTheCategoryImportable() throws IOException
+    {
+        Path parent = Files.createDirectory(this.temp.resolve("parent"));
+        Files.writeString(parent.resolve("model.geo.json"), "parent geometry");
+        Path referenceDirectory = Files.createDirectory(parent.resolve("child"));
+        Files.writeString(referenceDirectory.resolve("overlay.png"), "local overlay for the plugin model");
+        var reference = ModelPackManifest.Model.builtIn(CHILD, "separate_addon");
+        var parentForm = member(PARENT, "Local appearance");
+        var category = new ModelPackManifest.Category("mix", "Mixed forms", List.of(member(CHILD, "Plugin appearance"), parentForm));
+        var plan = ModelPackArchive.scan(Map.of(PARENT, parent), List.of(reference), List.of(category), "2.8",
+            ModelPackArchiveTest::isModel);
+        Path archive = this.temp.resolve("mixed.zip");
+        ModelPackArchive.write(archive, plan, ModelPackArchiveTest::isModel);
+        var inspected = ModelPackArchive.inspect(archive, ModelPackArchiveTest::isModel);
+        var missing = new ModelPackSelection.Conflict(ModelPackSelection.ConflictKind.MISSING_PLUGIN, "separate_addon");
+        var chosen = new ModelPackSelection(inspected.manifest(), Map.of(CHILD, missing)).freeze();
+        assertEquals(List.of(PARENT), chosen.roots());
+        assertEquals(List.of(parentForm), chosen.categories().get(0).members());
+        Path stage = Files.createDirectory(this.temp.resolve("mixed-stage"));
+        ModelPackArchive.extract(archive, inspected, chosen.roots(), stage);
+        assertEquals("parent geometry", Files.readString(stage.resolve(PARENT + "/model.geo.json")));
+        assertFalse(Files.exists(stage.resolve(CHILD)));
+    }
+
+    @Test
     void rejectsUnsupportedVersionAndEntryType() throws IOException
     {
         JsonObject manifest = JsonParser.parseString(new String(this.plan().manifest().encode(), StandardCharsets.UTF_8)).getAsJsonObject();

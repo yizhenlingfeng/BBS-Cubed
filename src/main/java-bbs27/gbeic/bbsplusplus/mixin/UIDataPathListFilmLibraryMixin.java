@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.mixin;
 
+import gbeic.bbsplusplus.client.particlepack.ParticlePackList;
 import gbeic.bbsplusplus.client.ui.film.FilmLibraryDefaultLocation;
 import gbeic.bbsplusplus.client.ui.film.FilmLibrarySelection;
 import gbeic.bbsplusplus.client.ui.film.FilmLibrarySupport;
@@ -38,8 +39,6 @@ public abstract class UIDataPathListFilmLibraryMixin extends UIList<DataPath> im
 
     @Unique private FilmLibrarySelection bbspp$packSelection;
     @Unique private DataPath bbspp$packMenuTarget;
-    @Unique private boolean bbspp$multiBeforePack;
-    @Unique private boolean bbspp$packMultiActive;
     @Unique private boolean bbspp$filmLibraryMode;
     @Unique private boolean bbspp$applyDefaultWhenFilled;
     @Unique private boolean bbspp$sortDescending;
@@ -77,93 +76,53 @@ public abstract class UIDataPathListFilmLibraryMixin extends UIList<DataPath> im
         if (this.bbspp$packSelection != null)
         {
             this.bbspp$packSelection.clear();
-            this.deselect();
         }
+    }
+
+    @Override
+    public boolean bbspp$isFilmPackSelected(DataPath row)
+    {
+        return this.bbspp$packActive() && this.bbspp$packSelection.contains(row);
     }
 
     @Unique
     private boolean bbspp$packActive()
     {
-        boolean enabled = this.bbspp$packSelection != null && !this.bbspp$filmLibraryMode && CubedAddonState.isEnabled();
-        if (enabled != this.bbspp$packMultiActive)
+        if (this.bbspp$packSelection == null || this.bbspp$filmLibraryMode || !CubedAddonState.isEnabled())
         {
-            if (enabled)
-            {
-                this.bbspp$multiBeforePack = this.multi;
-                this.multi();
-            }
-            else
-            {
-                this.multi = this.bbspp$multiBeforePack;
-                this.bbspp$clearFilmPackSelection();
-            }
-            this.bbspp$packMultiActive = enabled;
+            return false;
         }
-        if (enabled && this.bbspp$packSelection.bind(FilmLibrarySupport.worldSession()))
-        {
-            this.deselect();
-        }
-        return enabled;
+        this.bbspp$packSelection.bind(FilmLibrarySupport.worldSession());
+        return true;
     }
 
     @Inject(method = "subMouseClicked", at = @At("HEAD"), cancellable = true)
-    private void bbspp$selectFilmPackRows(UIContext context, CallbackInfoReturnable<Boolean> cir)
+    private void bbspp$selectPackRows(UIContext context, CallbackInfoReturnable<Boolean> cir)
     {
-        if (this.bbspp$packActive() && this.area.isInside(context) && context.mouseButton == 0
-            && (Window.isCtrlPressed() || Window.isShiftPressed()))
+        if (context.mouseButton != 0 || !this.area.isInside(context))
         {
-            int index = this.getIndexAtCursor(context);
-            if (this.exists(index) && !this.list.get(index).folder)
-            {
-                this.applySelectionOnClick(index);
-                this.previousPath = null;
-                cir.setReturnValue(true);
-            }
+            return;
         }
-    }
-
-    @Override
-    protected void applySelectionOnClick(int index)
-    {
-        if (!this.bbspp$packActive() || this.list.get(index).folder)
+        int index = this.getIndexAtCursor(context);
+        if (!this.exists(index))
         {
-            super.applySelectionOnClick(index);
             return;
         }
         DataPath clicked = this.list.get(index);
-        this.bbspp$packSelection.click(clicked, this.visible(), Window.isCtrlPressed(), Window.isShiftPressed());
-        this.bbspp$restorePackRows(clicked);
+        if (((ParticlePackList) (Object) this).bbspp$clickParticlePack(clicked) || this.bbspp$packActive()
+            && this.bbspp$packSelection.click(clicked, this.visible(), Window.isCtrlPressed(), Window.isShiftPressed()))
+        {
+            this.previousPath = null;
+            cir.setReturnValue(true);
+        }
     }
 
-    @Unique
-    private void bbspp$restorePackRows(DataPath first)
-    {
-        this.setCurrent(this.bbspp$packSelection.visibleRows(this.visible(), first));
-    }
-
-    @Override
-    public void filter(String query)
-    {
-        super.filter(query);
-        this.bbspp$refreshPackRows();
-    }
-
-    @Inject(method = {"fill", "goTo", "removeFile", "setCurrentFile"}, at = @At("RETURN"))
-    private void bbspp$restoreFilmPackSelection(CallbackInfo ci)
-    {
-        this.bbspp$refreshPackRows();
-    }
-
-    @Unique
-    private void bbspp$refreshPackRows()
+    @Inject(method = {"fill", "removeFile"}, at = @At("RETURN"))
+    private void bbspp$pruneFilmPackSelection(CallbackInfo ci)
     {
         if (this.bbspp$packActive())
         {
             this.bbspp$packSelection.retain(this.bbspp$getFilmLibraryAllFilms());
-            if (!this.bbspp$packSelection.isEmpty())
-            {
-                this.bbspp$restorePackRows(null);
-            }
         }
     }
 
@@ -179,10 +138,6 @@ public abstract class UIDataPathListFilmLibraryMixin extends UIList<DataPath> im
         if (this.exists(index) && !this.list.get(index).folder)
         {
             this.bbspp$packMenuTarget = this.list.get(index);
-            if (this.bbspp$packSelection.contains(this.bbspp$packMenuTarget))
-            {
-                this.bbspp$restorePackRows(this.bbspp$packMenuTarget);
-            }
         }
     }
 

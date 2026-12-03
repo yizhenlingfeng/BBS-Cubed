@@ -120,12 +120,17 @@ final class UIModelPackPreview extends UIElement
             }
         }
 
-        UILabel packageName = this.label(IKey.constant(source), 3);
-        packageName.tooltip(packageName.label);
-        UILabel target = this.label(this.importing ? key("target").format(destination) : key("external"), 17);
+        if (!inline)
+        {
+            UILabel packageName = this.label(IKey.constant(source), 3);
+            packageName.tooltip(packageName.label);
+            this.add(packageName);
+        }
+        UILabel target = this.label(this.importing ? key("target").format(destination) : key("external"), inline ? 1 : 17);
         target.tooltip(target.label);
-        UIButton models = this.tabButton("models", () -> this.show(Tab.MODELS, null));
-        UIButton categories = this.tabButton("categories", () -> this.show(Tab.CATEGORIES, null));
+        int toolbarY = inline ? 18 : 34;
+        UIButton models = this.tabButton("models", toolbarY, () -> this.show(Tab.MODELS, null));
+        UIButton categories = this.tabButton("categories", toolbarY, () -> this.show(Tab.CATEGORIES, null));
         if (this.importing)
         {
             models.x(6).w(0.5F, -20);
@@ -137,7 +142,7 @@ final class UIModelPackPreview extends UIElement
             categories.x(0.25F, 6).w(0.29F, -10);
         }
         this.toggleAll = new UIIcon(Icons.SQUARE, ignored -> this.toggleAllModels());
-        this.toggleAll.relative(this).x(1F, -26).y(34).wh(20, 20);
+        this.toggleAll.relative(this).x(1F, -26).y(toolbarY).wh(20, 20);
         this.rows = new PreviewRows(list ->
         {
             if (!this.busy && !list.isEmpty() && list.get(0).value.action() != null)
@@ -146,7 +151,8 @@ final class UIModelPackPreview extends UIElement
             }
         });
         this.rows.background();
-        this.rows.relative(this).xy(6, 58).w(1F, -12).h(1F, this.importing ? -108 : -132);
+        int rowsY = toolbarY + 24;
+        this.rows.relative(this).xy(6, rowsY).w(1F, -12).h(1F, -rowsY - (this.importing ? 50 : 74));
         this.summary = UI.label(IKey.EMPTY);
         this.summary.relative(this).x(6).y(1F, this.importing ? -48 : -72).w(1F, -12).h(20);
         this.filename = new UITextbox(160, value -> this.updateSummary());
@@ -157,7 +163,7 @@ final class UIModelPackPreview extends UIElement
         this.apply = new UIButton(key(this.importing ? "install" : "save"), button -> confirm.accept(this));
         this.apply.relative(this).x(1F, -6).anchorX(1F).y(1F, -26).w(inline ? 1F : 0.68F, inline ? -12 : 0).h(20);
         this.apply.tooltip(() -> this.apply.label.get());
-        this.add(packageName, target, models, categories, this.toggleAll, this.rows, this.summary, this.filename, this.apply);
+        this.add(target, models, categories, this.toggleAll, this.rows, this.summary, this.filename, this.apply);
         if (!inline)
         {
             UIButton cancel = new UIButton(key("cancel"), button -> this.close());
@@ -174,11 +180,11 @@ final class UIModelPackPreview extends UIElement
         return label;
     }
 
-    private UIButton tabButton(String title, Runnable action)
+    private UIButton tabButton(String title, int y, Runnable action)
     {
         IKey label = key(title);
         UIButton button = new UIButton(label, ignored -> action.run());
-        button.relative(this).y(34).h(20);
+        button.relative(this).y(y).h(20);
         button.tooltip(label);
         return button;
     }
@@ -309,7 +315,8 @@ final class UIModelPackPreview extends UIElement
         {
             mark = conflict != null ? Mark.LOCKED : Mark.checked(this.selection.selected(id));
         }
-        String nested = !this.importing && !this.originalKeys.contains(id) ? " · " + key("nested").get() : "";
+        String nested = !this.importing && !model.isBuiltIn() && !this.originalKeys.contains(id)
+            ? " · " + key("nested").get() : "";
         Runnable toggle = this.importing && conflict == null ? () ->
         {
             this.selection.select(id, !this.selection.selected(id));
@@ -319,8 +326,11 @@ final class UIModelPackPreview extends UIElement
         if (conflict != null)
         {
             String message = key("conflict_" + conflict.kind().name().toLowerCase(java.util.Locale.ROOT)).format(conflict.detail()).get();
-            Icon icon = conflict.kind() == ModelPackSelection.ConflictKind.EXISTING_MODEL ? Icons.LINK : Icons.EXCLAMATION;
-            row(lines, message, depth + 1, icon, null);
+            row(lines, message, depth + 1, conflict.kind().reusable() ? Icons.LINK : Icons.EXCLAMATION, null);
+        }
+        else if (model.isBuiltIn())
+        {
+            row(lines, key("builtin_plugin").format(model.pluginId()).get(), depth + 1, Icons.LINK, null);
         }
         Set<String> names = this.presets.get(model.path());
         if (names != null)
@@ -337,11 +347,14 @@ final class UIModelPackPreview extends UIElement
                 this.show(Tab.CATEGORIES, target);
             });
         }
-        String details = "files/" + id;
-        this.expansion(lines, details, key("files").get(), depth + 1, Icons.FOLDER);
-        if (this.expanded.contains(details))
+        if (!model.isBuiltIn())
         {
-            this.fileRows(lines, model.path() + "/", depth + 2);
+            String details = "files/" + id;
+            this.expansion(lines, details, key("files").get(), depth + 1, Icons.FOLDER);
+            if (this.expanded.contains(details))
+            {
+                this.fileRows(lines, model.path() + "/", depth + 2);
+            }
         }
     }
 
@@ -459,16 +472,26 @@ final class UIModelPackPreview extends UIElement
             return;
         }
         String id = "folder/" + path;
-        long effective = members.stream().filter(model -> !this.importing || this.selection.selected(model.modelKey())).count();
+        long effective = members.stream().filter(this::includesFolderModel).count();
         this.expansion(lines, id, key("folder_category").format(title, members.size(), effective).get(), depth, Icons.FOLDER);
         if (this.expanded.contains(id))
         {
             for (ModelPackManifest.Model model : members)
             {
                 String modelKey = model.modelKey();
-                this.memberRow(lines, modelKey, name(modelKey), !this.importing || this.selection.selected(modelKey), depth + 1);
+                this.memberRow(lines, modelKey, name(modelKey), this.includesFolderModel(model), depth + 1);
             }
         }
+    }
+
+    private boolean includesFolderModel(ModelPackManifest.Model model)
+    {
+        if (!this.importing || this.selection.selected(model.modelKey()))
+        {
+            return true;
+        }
+        var conflict = this.selection.conflicts().get(model.modelKey());
+        return model.isBuiltIn() && conflict != null && conflict.kind().reusable();
     }
 
     private void memberRow(List<Label<Row>> lines, String key, String title, boolean included, int depth)

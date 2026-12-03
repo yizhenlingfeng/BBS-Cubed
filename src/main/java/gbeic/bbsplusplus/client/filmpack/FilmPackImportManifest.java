@@ -22,7 +22,7 @@ import java.util.UUID;
 
 record FilmPackImportManifest(String minecraftVersion, String bbsVersion, FilmPackWorld.Binding binding,
     String worldPrefix, String sourceScope, int dataVersion, int worldFiles, long worldBytes, Map<String, Content> files,
-    List<String> selected, List<String> models, List<Notice> notices)
+    List<String> selected, List<String> models, List<Notice> notices, Map<String, Map<String, String>> filmLinks)
 {
     record Content(String target, long bytes) {}
     record Notice(String key, String detail) {}
@@ -45,36 +45,42 @@ record FilmPackImportManifest(String minecraftVersion, String bbsVersion, FilmPa
                 world = entry;
             }
         }
-        if (world == null)
+        FilmPackWorld.Binding binding = null;
+        String prefix = FilmPackWorld.WORLD_PATH;
+        String sourceScope = "";
+        int dataVersion = 0;
+        int fileCount = 0;
+        long bytes = 0;
+        if (world != null)
         {
-            throw new FilmPackScan.Problem("import_no_world", "");
+            JsonObject info = object(root.get("worldBinding"), "worldBinding");
+            String id = string(info, "id");
+            UUID uuid;
+            try
+            {
+                uuid = UUID.fromString(id);
+            }
+            catch (IllegalArgumentException exception)
+            {
+                throw invalid("worldBinding.id");
+            }
+            String name = text(info, "name");
+            binding = new FilmPackWorld.Binding(uuid, name);
+            sourceScope = info.has("sourceScope") ? text(info, "sourceScope") : "";
+            prefix += uuid + "/";
+            require(uuid.toString().equals(id) && id.equals(string(world, "worldId")) && name.equals(text(world, "name"))
+                && prefix.equals(string(world, "path")), "worldBinding");
+            dataVersion = (int) integer(world, "dataVersion", Integer.MAX_VALUE);
+            require(dataVersion > 0, "dataVersion");
+            fileCount = (int) integer(world, "files", FilmPackArchive.MAX_ENTRIES);
+            bytes = integer(world, "size", FilmPackArchive.MAX_TOTAL_BYTES);
         }
-
-        JsonObject info = object(root.get("worldBinding"), "worldBinding");
-        String id = string(info, "id");
-        UUID uuid;
-        try
+        else
         {
-            uuid = UUID.fromString(id);
+            require(!root.has("worldBinding"), "worldBinding");
         }
-        catch (IllegalArgumentException exception)
-        {
-            throw invalid("worldBinding.id");
-        }
-        String name = text(info, "name");
-        String sourceScope = info.has("sourceScope") ? text(info, "sourceScope") : "";
-        String prefix = FilmPackWorld.WORLD_PATH + uuid + "/";
-        require(uuid.toString().equals(id) && id.equals(string(world, "worldId")) && name.equals(text(world, "name"))
-            && prefix.equals(string(world, "path")), "worldBinding");
-        long dataVersion = integer(world, "dataVersion", Integer.MAX_VALUE);
-        require(dataVersion > 0, "dataVersion");
-        if (dataVersion > FilmPackWorldVersion.currentDataVersion())
-        {
-            throw new FilmPackScan.Problem("import_world_version", Long.toString(dataVersion));
-        }
-        int fileCount = (int) integer(world, "files", FilmPackArchive.MAX_ENTRIES);
-        long bytes = integer(world, "size", FilmPackArchive.MAX_TOTAL_BYTES);
-        String filmPrefix = FilmPackManifest.FILMS_PATH + id + "/";
+        String id = binding == null ? null : binding.id().toString();
+        String filmPrefix = FilmPackManifest.FILMS_PATH + (id == null ? "unbound" : id) + "/";
 
         Map<String, Content> files = new LinkedHashMap<>();
         Set<String> filmPaths = new HashSet<>();
@@ -90,7 +96,8 @@ record FilmPackImportManifest(String minecraftVersion, String bbsVersion, FilmPa
                 {
                     String film = ModelPackPaths.relative(string(entry, "name") + ".dat");
                     String path = filmPrefix + film;
-                    require(id.equals(string(entry, "worldId")) && path.equals(string(entry, "path")) && filmPaths.add(path), path);
+                    boolean sourceMatches = id == null ? !entry.has("worldId") : id.equals(string(entry, "worldId"));
+                    require(sourceMatches && path.equals(string(entry, "path")) && filmPaths.add(path), path);
                     add(files, path, FilmPackWorld.FILMS_PATH + film, entry);
                 }
                 case "asset" ->
@@ -123,6 +130,7 @@ record FilmPackImportManifest(String minecraftVersion, String bbsVersion, FilmPa
             }
         }
 
+        var filmLinks = sourceScope.isEmpty() ? readFilmLinks(root, filmPaths, filmPrefix) : Map.<String, Map<String, String>>of();
         List<String> selected = new ArrayList<>();
         for (JsonElement item : array(root.get("selectedFilms"), "selectedFilms"))
         {
@@ -134,8 +142,29 @@ record FilmPackImportManifest(String minecraftVersion, String bbsVersion, FilmPa
         readNotices(root, notices, "externalDependencies", "import_external");
         readNotices(root, notices, "missingDependencies", "import_missing");
         return new FilmPackImportManifest(string(root, "minecraftVersion"), string(root, "bbsVersion"),
-            new FilmPackWorld.Binding(uuid, name), prefix, sourceScope, (int) dataVersion, fileCount, bytes,
-            Collections.unmodifiableMap(files), List.copyOf(selected), List.copyOf(models), List.copyOf(notices));
+            binding, prefix, sourceScope, dataVersion, fileCount, bytes,
+            Collections.unmodifiableMap(files), List.copyOf(selected), List.copyOf(models), List.copyOf(notices), filmLinks);
+    }
+
+    private static Map<String, Map<String, String>> readFilmLinks(JsonObject root, Set<String> films, String prefix) throws IOException
+    {
+        if (!root.has("dependencies")) return Map.of();
+        Map<String, Map<String, String>> links = new LinkedHashMap<>();
+        // v1 film-only archives record local clip links by location, even without a source world scope.
+        for (JsonElement element : array(root.get("dependencies"), "dependencies"))
+        {
+            var dependency = object(element, "dependencies");
+            var target = object(dependency.get("target"), "target");
+            if (!string(target, "type").equals("film")) continue;
+            String source = string(dependency, "film");
+            String name = string(target, "name");
+            String path = string(target, "path");
+            require(films.contains(source) && films.contains(path) && path.equals(prefix + name + ".dat"), path);
+            String location = string(dependency, "location");
+            links.computeIfAbsent(source, ignored -> new LinkedHashMap<>()).put(location, name);
+        }
+        links.replaceAll((path, locations) -> Map.copyOf(locations));
+        return Map.copyOf(links);
     }
 
     private static void readNotices(JsonObject root, Set<Notice> notices, String field, String warning) throws IOException

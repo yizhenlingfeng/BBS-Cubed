@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.mixin;
 
+import gbeic.bbsplusplus.client.particlepack.ParticlePackList;
 import gbeic.bbsplusplus.client.ui.film.FilmLibraryDefaultLocation;
 import gbeic.bbsplusplus.client.ui.film.FilmLibrarySelection;
 import gbeic.bbsplusplus.client.ui.film.FilmLibrarySupport;
@@ -34,8 +35,6 @@ public abstract class UIDataPathListFilmLibraryMixin extends UIList<DataPath> im
 
     @Unique private FilmLibrarySelection bbspp$packSelection;
     @Unique private DataPath bbspp$packMenuTarget;
-    @Unique private boolean bbspp$multiBeforePack;
-    @Unique private boolean bbspp$packMultiActive;
     @Unique private boolean bbspp$filmLibraryMode;
     @Unique private boolean bbspp$applyDefaultWhenFilled;
     @Unique private boolean bbspp$sortDescending;
@@ -73,76 +72,44 @@ public abstract class UIDataPathListFilmLibraryMixin extends UIList<DataPath> im
         if (this.bbspp$packSelection != null)
         {
             this.bbspp$packSelection.clear();
-            this.deselect();
         }
+    }
+
+    @Override
+    public boolean bbspp$isFilmPackSelected(DataPath row)
+    {
+        return this.bbspp$packActive() && this.bbspp$packSelection.contains(row);
     }
 
     @Unique
     private boolean bbspp$packActive()
     {
-        boolean enabled = this.bbspp$packSelection != null && !this.bbspp$filmLibraryMode && CubedAddonState.isEnabled();
-        if (enabled != this.bbspp$packMultiActive)
+        if (this.bbspp$packSelection == null || this.bbspp$filmLibraryMode || !CubedAddonState.isEnabled())
         {
-            if (enabled)
-            {
-                this.bbspp$multiBeforePack = this.multi;
-                this.multi();
-            }
-            else
-            {
-                this.multi = this.bbspp$multiBeforePack;
-                this.bbspp$clearFilmPackSelection();
-            }
-            this.bbspp$packMultiActive = enabled;
+            return false;
         }
-        if (enabled && this.bbspp$packSelection.bind(FilmLibrarySupport.worldSession()))
-        {
-            this.deselect();
-        }
-        return enabled;
+        this.bbspp$packSelection.bind(FilmLibrarySupport.worldSession());
+        return true;
     }
 
     @Override
     protected boolean pressItem(int index, UIContext context)
     {
         DataPath clicked = this.visible().get(index);
-        if (this.bbspp$packActive() && !clicked.folder && (Window.isCtrlPressed() || Window.isShiftPressed()))
+        if (((ParticlePackList) (Object) this).bbspp$clickParticlePack(clicked) || this.bbspp$packActive()
+            && this.bbspp$packSelection.click(clicked, this.visible(), Window.isCtrlPressed(), Window.isShiftPressed()))
         {
-            super.applySelectionOnClick(clicked, index);
             return true;
         }
         return super.pressItem(index, context);
     }
 
-    @Override
-    protected void applySelectionOnClick(int index)
-    {
-        if (!this.bbspp$packActive() || this.list.get(index).folder)
-        {
-            super.applySelectionOnClick(index);
-            return;
-        }
-        DataPath clicked = this.list.get(index);
-        this.bbspp$packSelection.click(clicked, this.visible(), Window.isCtrlPressed(), Window.isShiftPressed());
-        this.bbspp$restorePackRows(clicked);
-    }
-
-    @Unique
-    private void bbspp$restorePackRows(DataPath first)
-    {
-        this.setCurrent(this.bbspp$packSelection.visibleRows(this.visible(), first));
-    }
-
-    @Inject(method = {"fill", "filter", "goTo", "removeFile", "setCurrentFile"}, at = @At("RETURN"))
-    private void bbspp$restoreFilmPackSelection(CallbackInfo ci)
+    @Inject(method = {"fill", "removeFile"}, at = @At("RETURN"))
+    private void bbspp$pruneFilmPackSelection(CallbackInfo ci)
     {
         if (this.bbspp$packActive())
         {
             this.bbspp$packSelection.retain(this.bbspp$getFilmLibraryAllFilms());
-            if (!this.bbspp$packSelection.isEmpty())
-            {
-                this.bbspp$restorePackRows(null);
-            }
         }
     }
 
@@ -158,10 +125,6 @@ public abstract class UIDataPathListFilmLibraryMixin extends UIList<DataPath> im
         if (this.exists(index) && !this.list.get(index).folder)
         {
             this.bbspp$packMenuTarget = this.list.get(index);
-            if (this.bbspp$packSelection.contains(this.bbspp$packMenuTarget))
-            {
-                this.bbspp$restorePackRows(this.bbspp$packMenuTarget);
-            }
         }
     }
 

@@ -15,7 +15,7 @@ import java.util.Set;
 
 final class FilmPackReferences
 {
-    enum Kind { FILM, MODEL, ASSET, REGISTRY, INVALID }
+    enum Kind { FILM, MODEL, PARTICLE, ASSET, REGISTRY, INVALID }
 
     record Reference(Kind kind, String location, String name, String world, Link link) {}
 
@@ -65,6 +65,14 @@ final class FilmPackReferences
             if (map.has("part"))
             {
                 asset(map.get("part"), child(location, "part"), references);
+            }
+        }
+        if (map.getString("id").equals("bbs:particle"))
+        {
+            String effect = map.getString("effect");
+            if (!effect.isEmpty())
+            {
+                references.add(new Reference(Kind.PARTICLE, child(location, "effect"), effect, "", null));
             }
         }
         for (String key : map.keys().stream().sorted().toList())
@@ -118,29 +126,35 @@ final class FilmPackReferences
         return type.equals("bbs:film") || type.equals("film") && map.has("world");
     }
 
-    static boolean rebindWorld(BaseType data, String sourceScope, Set<String> films)
+    static boolean rebindWorld(BaseType data, String location, String sourceScope, Set<String> films, Map<String, String> links)
     {
         boolean changed = false;
         if (data.isMap())
         {
             MapType map = data.asMap();
-            if (isFilmClip(map, map.getString("type")) && sourceScope.equals(map.getString("world"))
-                && films.contains(map.getString("film")))
+            if (isFilmClip(map, map.getString("type")))
             {
-                /* An empty scope resolves against the open world, including renamed copies. */
-                map.putString("world", "");
-                changed = true;
+                String world = map.getString("world");
+                String film = map.getString("film");
+                if (!world.isEmpty() && films.contains(film)
+                    && (sourceScope.equals(world) || film.equals(links.get(child(location, "film")))))
+                {
+                    // An empty scope resolves against the destination world, including renamed copies.
+                    map.putString("world", "");
+                    changed = true;
+                }
             }
             for (var field : map)
             {
-                changed |= rebindWorld(field.getValue(), sourceScope, films);
+                changed |= rebindWorld(field.getValue(), child(location, field.getKey()), sourceScope, films, links);
             }
         }
         else if (data.isList())
         {
+            int index = 0;
             for (BaseType value : data.asList())
             {
-                changed |= rebindWorld(value, sourceScope, films);
+                changed |= rebindWorld(value, location + "[" + index++ + "]", sourceScope, films, links);
             }
         }
         return changed;

@@ -2,7 +2,6 @@ package gbeic.bbsplusplus.client.ui.film;
 
 import mchorse.bbs_mod.utils.DataPath;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -48,9 +47,9 @@ public final class FilmLibrarySelection
         }
     }
 
-    public boolean isEmpty()
+    public int size()
     {
-        return this.paths.isEmpty();
+        return this.paths.size();
     }
 
     public boolean contains(DataPath path)
@@ -68,26 +67,18 @@ public final class FilmLibrarySelection
         return this.hasGroup(path) ? List.copyOf(this.paths) : List.of();
     }
 
-    public List<DataPath> visibleRows(List<DataPath> visible, DataPath first)
+    public boolean click(DataPath path, List<DataPath> visible, boolean ctrl, boolean shift)
     {
-        List<DataPath> selected = new ArrayList<>();
-        if (first != null && this.contains(first))
+        if (path.folder)
         {
-            selected.add(first);
+            return false;
         }
-        for (DataPath path : visible)
-        {
-            if (!path.equals(first) && this.contains(path))
-            {
-                selected.add(path);
-            }
-        }
-        return selected;
-    }
-
-    public void click(DataPath path, List<DataPath> visible, boolean ctrl, boolean shift)
-    {
         String clicked = path.toString();
+        if (!ctrl && !shift)
+        {
+            this.anchor = clicked;
+            return false;
+        }
         if (shift && this.anchor != null)
         {
             int start = -1;
@@ -115,7 +106,7 @@ public final class FilmLibrarySelection
                         this.paths.add(row.toString());
                     }
                 }
-                return;
+                return true;
             }
         }
         if (!ctrl)
@@ -127,5 +118,6 @@ public final class FilmLibrarySelection
             this.paths.remove(clicked);
         }
         this.anchor = clicked;
+        return true;
     }
 }

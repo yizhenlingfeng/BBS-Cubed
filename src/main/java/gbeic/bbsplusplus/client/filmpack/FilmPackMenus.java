@@ -2,7 +2,9 @@ package gbeic.bbsplusplus.client.filmpack;
 
 import gbeic.bbsplusplus.BBSPlusPlusMod;
 import gbeic.bbsplusplus.client.modelpack.BbsModelPackAccess;
+import gbeic.bbsplusplus.client.modelpack.ModelPackException;
 import gbeic.bbsplusplus.client.modelpack.ModelPackPaths;
+import gbeic.bbsplusplus.client.particlepack.ParticlePackFiles;
 import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.client.ui.PackSaveDialog;
 import gbeic.bbsplusplus.client.ui.film.FilmLibrarySelection;
@@ -218,7 +220,22 @@ public final class FilmPackMenus
             {
                 return;
             }
-            Path suggested = BBSMod.getAssetsPath("models").getParentFile().toPath().getParent().resolve("film-pack.zip");
+            String filename;
+            try
+            {
+                filename = ModelPackPaths.relative(options.filename());
+                if (filename.indexOf('/') >= 0)
+                {
+                    throw new ModelPackException(ModelPackException.Code.INVALID_PATH, filename);
+                }
+            }
+            catch (ModelPackException exception)
+            {
+                this.context.notifyError(UIFilmPackPreview.key("invalid_filename"));
+                return;
+            }
+            Path suggested = BBSMod.getAssetsPath("models").getParentFile().toPath().getParent()
+                .resolve(PackSaveDialog.zipName(filename));
             PackSaveDialog.open(UIFilmPackPreview.key("save"), UIFilmPackPreview.key("filter"), suggested, target ->
             {
                 if (this.active() && !this.writing)
@@ -257,13 +274,15 @@ public final class FilmPackMenus
         {
             if (options.bindWorld())
             {
-                this.writeWorld(target, report, options.modelPack());
+                this.writeWorld(target, report, options);
                 return;
             }
             try
             {
+                FilmPackArchive.checkTarget(target, options.modelPack(), options.particlePack(), null);
+                var particles = options.particlePack() ? ParticlePackFiles.snapshot(report.particles()) : null;
                 FilmPackArchive.Result result = FilmPackArchive.write(target, report, null,
-                    options.modelPack(), minecraftVersion(), BbsModelPackAccess.version(), this::checkSources);
+                    options.modelPack(), particles, minecraftVersion(), BbsModelPackAccess.version(), this::checkSources);
                 this.update(preview ->
                 {
                     preview.close();
@@ -271,6 +290,10 @@ public final class FilmPackMenus
                     if (result.models() != null)
                     {
                         this.context.notifySuccess(UIFilmPackPreview.key("models_exported").format(result.models().toString()));
+                    }
+                    if (result.particles() != null)
+                    {
+                        this.context.notifySuccess(UIFilmPackPreview.key("particles_exported").format(result.particles().toString()));
                     }
                 });
             }
@@ -290,7 +313,7 @@ public final class FilmPackMenus
             }
         }
 
-        private void writeWorld(Path target, FilmPackScan.Report report, boolean withModels)
+        private void writeWorld(Path target, FilmPackScan.Report report, UIFilmPackPreview.Options options)
         {
             CompletableFuture<Void> quit = new CompletableFuture<>();
             try
@@ -299,9 +322,10 @@ public final class FilmPackMenus
                 {
                     throw new FilmPackScan.Problem("world_unavailable", "");
                 }
-                FilmPackArchive.checkTarget(target, withModels, this.localWorld);
+                FilmPackArchive.checkTarget(target, options.modelPack(), options.particlePack(), this.localWorld);
                 FilmPackArchive.checkAssets(report);
                 this.checkSources();
+                var particles = options.particlePack() ? ParticlePackFiles.snapshot(report.particles()) : null;
                 var before = this.localWorld.levelStamp();
                 this.client.execute(() -> this.saveAndQuit(quit));
                 quit.get();
@@ -325,12 +349,16 @@ public final class FilmPackMenus
                         throw new FilmPackScan.Problem("world_unreadable", this.localWorld.name());
                     }
                     var snapshot = this.localWorld.snapshot(level, saved);
-                    FilmPackArchive.Result result = FilmPackArchive.write(target, report, snapshot, withModels,
-                        minecraftVersion(), BbsModelPackAccess.version(), this::checkLocalSources);
+                    FilmPackArchive.Result result = FilmPackArchive.write(target, report, snapshot, options.modelPack(),
+                        particles, minecraftVersion(), BbsModelPackAccess.version(), this::checkLocalSources);
                     this.toast("world_exported", "exported", result.films().toString());
                     if (result.models() != null)
                     {
                         this.toast("world_exported", "models_exported", result.models().toString());
+                    }
+                    if (result.particles() != null)
+                    {
+                        this.toast("world_exported", "particles_exported", result.particles().toString());
                     }
                 }
             }

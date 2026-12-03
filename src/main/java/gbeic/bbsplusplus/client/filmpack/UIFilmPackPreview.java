@@ -7,6 +7,7 @@ import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UILabelList;
+import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
 import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
@@ -31,12 +32,18 @@ import java.util.function.Consumer;
 
 final class UIFilmPackPreview extends UIOverlayPanel
 {
+    private static final float FOOTER_SPLIT = 0.58F;
+    private static final String DEFAULT_FILENAME = "film-pack.zip";
+
     private final UILabel summary;
     private final UILabel size;
     private final UIButton films;
     private final UIButton resources;
     private final UIToggle bindWorld;
     private final UIToggle modelPack;
+    private final UIToggle particlePack;
+    private final UILabel filenameLabel;
+    private final UITextbox filename;
     private final UIButton save;
     private final boolean canBind;
     private final Rows rows;
@@ -45,9 +52,10 @@ final class UIFilmPackPreview extends UIOverlayPanel
     private final List<Node> resourceTree = new ArrayList<>();
     private boolean byResource;
     private boolean hasModels;
+    private boolean hasParticles;
     private FilmPackScan.Report report;
 
-    record Options(boolean bindWorld, boolean modelPack) {}
+    record Options(boolean bindWorld, boolean modelPack, boolean particlePack, String filename) {}
 
     private record Node(IKey text, Icon icon, List<Node> children, IKey tooltip)
     {
@@ -117,13 +125,25 @@ final class UIFilmPackPreview extends UIOverlayPanel
         this.resources = this.tab("resources", 114, true);
         this.canBind = world != null;
         this.bindWorld = new UIToggle(key("bind_world"), null);
-        this.bindWorld.relative(this.content).x(6).y(1F, -49).w(1F, -12).h(18);
+        this.bindWorld.relative(this.content).x(6).y(1F, -70).w(FOOTER_SPLIT, -9).h(18);
         this.bindWorld.tooltip(this.canBind ? key("world_hint").format(world.name()) : key("world_unavailable"));
         this.modelPack = new UIToggle(key("model_pack"), null);
-        this.modelPack.relative(this.content).x(6).y(1F, -27).w(1F, -116).h(18);
-        this.save = new UIButton(key("save"), ignored -> confirm.accept(this.report,
-            new Options(this.canBind && this.bindWorld.getValue(), this.hasModels && this.modelPack.getValue())));
-        this.save.relative(this.content).x(1F, -104).y(1F, -28).w(98).h(20);
+        this.modelPack.relative(this.content).x(6).y(1F, -48).w(FOOTER_SPLIT, -9).h(18);
+        this.particlePack = new UIToggle(key("particle_pack"), null);
+        this.particlePack.relative(this.content).x(6).y(1F, -26).w(FOOTER_SPLIT, -9).h(18);
+        this.filenameLabel = UI.label(key("filename"));
+        this.filenameLabel.relative(this.content).x(FOOTER_SPLIT, 3).y(1F, -70).w(1F - FOOTER_SPLIT, -9).h(18);
+        this.filename = new UITextbox(160, null).placeholder(IKey.constant(DEFAULT_FILENAME));
+        this.filename.relative(this.content).x(FOOTER_SPLIT, 3).y(1F, -48).w(1F - FOOTER_SPLIT, -9).h(18);
+        this.filename.setText(DEFAULT_FILENAME);
+        this.save = new UIButton(key("save"), ignored ->
+        {
+            String name = this.filename.getText().strip();
+            confirm.accept(this.report, new Options(this.canBind && this.bindWorld.getValue(),
+                this.hasModels && this.modelPack.getValue(), this.hasParticles && this.particlePack.getValue(),
+                name.isEmpty() ? DEFAULT_FILENAME : name));
+        });
+        this.save.relative(this.content).x(FOOTER_SPLIT, 3).y(1F, -26).w(1F - FOOTER_SPLIT, -9).h(20);
         this.rows = new Rows(items ->
         {
             if (!items.isEmpty())
@@ -140,13 +160,18 @@ final class UIFilmPackPreview extends UIOverlayPanel
             }
         });
         this.rows.background();
-        this.rows.relative(this.content).xy(6, 65).w(1F, -12).h(1F, -121);
-        this.content.add(this.summary, this.size, this.films, this.resources, this.rows, this.bindWorld, this.modelPack, this.save);
+        this.rows.relative(this.content).xy(6, 65).w(1F, -12).h(1F, -141);
+        this.content.add(this.summary, this.size, this.films, this.resources, this.rows,
+            this.bindWorld, this.modelPack, this.particlePack, this.filenameLabel, this.filename, this.save);
         this.films.setVisible(false);
         this.resources.setVisible(false);
         this.bindWorld.setVisible(false);
         this.modelPack.setVisible(false);
+        this.particlePack.setVisible(false);
+        this.filenameLabel.setVisible(false);
+        this.filename.setVisible(false);
         this.save.setVisible(false);
+        this.busy(true);
     }
 
     private UIButton tab(String name, int x, boolean resources)
@@ -176,6 +201,8 @@ final class UIFilmPackPreview extends UIOverlayPanel
     {
         this.bindWorld.setEnabled(this.canBind && !busy);
         this.modelPack.setEnabled(this.hasModels && !busy);
+        this.particlePack.setEnabled(this.hasParticles && !busy);
+        this.filename.setEnabled(!busy);
         this.save.setEnabled(!busy);
         this.save.label = key(busy ? "saving" : "save");
     }
@@ -184,6 +211,10 @@ final class UIFilmPackPreview extends UIOverlayPanel
     {
         this.report = report;
         this.hasModels = !report.localModels().isEmpty();
+        this.hasParticles = !report.particles().isEmpty();
+        this.bindWorld.setValue(this.canBind);
+        this.modelPack.setValue(this.hasModels);
+        this.particlePack.setValue(this.hasParticles);
         this.summary.label = key("summary").format(report.selected(), report.films().size() - report.selected(),
             report.modelFiles().size(), report.assetFiles().size());
         this.size.label = key("size").format(String.format("%,d", report.bytes()));
@@ -215,6 +246,11 @@ final class UIFilmPackPreview extends UIOverlayPanel
         this.bindWorld.setVisible(true);
         this.modelPack.setVisible(true);
         this.modelPack.tooltip(key(this.hasModels ? "model_pack_hint" : "model_pack_unavailable"));
+        this.particlePack.setVisible(true);
+        this.particlePack.tooltip(this.hasParticles ? key("particle_pack_hint").format(report.particles().size())
+            : key("particle_pack_unavailable"));
+        this.filenameLabel.setVisible(true);
+        this.filename.setVisible(true);
         this.save.setVisible(true);
         this.busy(false);
         this.rebuild();
@@ -296,6 +332,7 @@ final class UIFilmPackPreview extends UIOverlayPanel
         {
             case FILM -> Icons.FILM;
             case MODEL -> Icons.FOLDER;
+            case PARTICLE -> Icons.MATERIAL;
             case FILE -> Icons.FILE;
             case EXTERNAL -> Icons.LINK;
             case MISSING -> Icons.CLOSE;

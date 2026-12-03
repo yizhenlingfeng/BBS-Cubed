@@ -134,6 +134,7 @@ record FilmPackManifest(String minecraftVersion, String bbsVersion, FilmPackScan
         {
             case FILM -> "film";
             case MODEL -> "model";
+            case PARTICLE -> "particle";
             case FILE -> "asset";
             case EXTERNAL -> "external";
             case MISSING -> "missing";
@@ -176,7 +177,8 @@ record FilmPackManifest(String minecraftVersion, String bbsVersion, FilmPackScan
 
     private static void classify(FilmPackScan.Entry entry, Set<FilmPackScan.Entry> external, Set<FilmPackScan.Entry> missing)
     {
-        if (entry.kind() == FilmPackScan.Kind.EXTERNAL || entry.kind() == FilmPackScan.Kind.MODEL && entry.plugin() != null)
+        if (entry.kind() == FilmPackScan.Kind.EXTERNAL || entry.kind() == FilmPackScan.Kind.PARTICLE
+            || entry.kind() == FilmPackScan.Kind.MODEL && entry.plugin() != null)
         {
             external.add(entry);
         }

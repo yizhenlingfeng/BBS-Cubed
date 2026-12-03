@@ -37,7 +37,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
-import java.util.function.UnaryOperator;
 
 import static gbeic.bbsplusplus.client.modelpack.ModelPackException.Code.*;
 
@@ -76,15 +75,30 @@ public final class ModelPackInstall
     static Preview preview(Path archive, ModelPackArchive.Inspection inspection,
         Map<String, ModelPackSelection.Conflict> conflicts) throws IOException
     {
+        Map<String, ModelPackSelection.Conflict> statuses = new HashMap<>(conflicts);
+        ModelPackSources sources = new ModelPackSources();
+        Set<String> unavailable = new HashSet<>();
+        for (ModelPackManifest.Model model : inspection.manifest().entries())
+        {
+            if (model.isBuiltIn())
+            {
+                var status = sources.builtInStatus(model);
+                statuses.put(model.modelKey(), status);
+                if (!status.kind().reusable()) unavailable.add(model.modelKey());
+            }
+        }
         Map<ModelPackManifest.Member, ModelForm> forms = new java.util.IdentityHashMap<>();
         for (ModelPackManifest.Category category : inspection.manifest().categories())
         {
             for (ModelPackManifest.Member member : category.members())
             {
-                forms.put(member, ModelPackForms.read(member));
+                if (!unavailable.contains(member.modelKey()))
+                {
+                    forms.put(member, ModelPackForms.read(member));
+                }
             }
         }
-        return new Preview(archive, destination(), inspection, new ModelPackSelection(inspection.manifest(), conflicts), forms);
+        return new Preview(archive, destination(), inspection, new ModelPackSelection(inspection.manifest(), statuses), forms);
     }
 
     static Staged stage(Path archive, ModelPackArchive.Inspection inspection, ModelPackSelection.Commit selection) throws IOException
@@ -140,7 +154,7 @@ public final class ModelPackInstall
     }
 
     /** Called on the client thread. Finish at the queue barrier before the palette or watchdog sees the additions. */
-    static void commit(Preview preview, Staged staged, UnaryOperator<String> importTitle) throws IOException
+    static void commit(Preview preview, Staged staged) throws IOException
     {
         FormCategories categories = BBSModClient.getFormCategories();
         UserFormSection user = categories.getUserForms();
@@ -148,6 +162,20 @@ public final class ModelPackInstall
         Set<String> visible = Set.copyOf(BBSModClient.getModels().getAvailableKeys());
         Set<String> available = new HashSet<>(visible);
         available.addAll(selection.models());
+        Set<String> referenced = new HashSet<>();
+        selection.categories().forEach(category -> category.members().forEach(member -> referenced.add(member.modelKey())));
+        ModelPackSources sources = new ModelPackSources();
+        for (ModelPackManifest.Model model : preview.inspection().manifest().entries())
+        {
+            if (model.isBuiltIn() && referenced.contains(model.modelKey()))
+            {
+                if (!sources.builtInStatus(model).kind().reusable())
+                {
+                    throw new ModelPackException(TARGET_CONFLICT, model.modelKey() + " · " + model.pluginId());
+                }
+                available.add(model.modelKey());
+            }
+        }
         for (ModelPackManifest.Category category : selection.categories())
         {
             for (ModelPackManifest.Member member : category.members())
@@ -160,7 +188,7 @@ public final class ModelPackInstall
         }
 
         Path destination = preview.destination();
-        List<CategoryFile> categoryFiles = prepareCategories(user, preview, selection.categories(), importTitle);
+        List<CategoryFile> categoryFiles = prepareCategories(user, preview, selection.categories());
         List<Published> added = new ArrayList<>();
         List<UserFormCategory> registered = new ArrayList<>();
         boolean refreshing = false;
@@ -273,7 +301,7 @@ public final class ModelPackInstall
     }
 
     private static List<CategoryFile> prepareCategories(UserFormSection user, Preview preview,
-        List<ModelPackManifest.Category> source, UnaryOperator<String> importTitle) throws IOException
+        List<ModelPackManifest.Category> source) throws IOException
     {
         if (user.categories.size() + source.size() > MAX_CATEGORIES)
         {
@@ -284,18 +312,20 @@ public final class ModelPackInstall
         {
             titles.add(category.title.get());
         }
+        Set<String> sourceTitles = new HashSet<>();
+        source.forEach(category -> sourceTitles.add(category.title()));
         List<CategoryFile> output = new ArrayList<>();
         for (ModelPackManifest.Category record : source)
         {
             String title = record.title();
             if (!titles.add(title))
             {
-                String base = importTitle.apply(title);
-                title = base;
-                for (int i = 2; !titles.add(title); i++)
+                int number = 2;
+                do
                 {
-                    title = base + " " + i;
+                    title = record.title() + " " + number++;
                 }
+                while (sourceTitles.contains(title) || !titles.add(title));
             }
             String id = UUID.randomUUID().toString();
             List<ModelForm> forms = record.members().stream().map(preview.forms()::get).toList();

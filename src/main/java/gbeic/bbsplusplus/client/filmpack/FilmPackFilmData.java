@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.BitSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.zip.GZIPInputStream;
 
@@ -62,17 +63,17 @@ final class FilmPackFilmData
         }
     }
 
-    static void restore(Path path, String sourceScope, Set<String> films) throws IOException
+    static void restore(Path path, String sourceScope, Set<String> films, Map<String, String> links) throws IOException
     {
         verify(path);
-        if (sourceScope.isEmpty()) return;
+        if (sourceScope.isEmpty() && links.isEmpty()) return;
 
         MapType data;
         try (var input = new GZIPInputStream(Files.newInputStream(path)))
         {
             data = DataStorage.readFromStream(input).asMap();
         }
-        if (FilmPackReferences.rebindWorld(data, sourceScope, films))
+        if (FilmPackReferences.rebindWorld(data, "", sourceScope, films, links))
         {
             try (var output = Files.newOutputStream(path))
             {

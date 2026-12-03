@@ -3,6 +3,7 @@ package gbeic.bbsplusplus.client.filmpack;
 import gbeic.bbsplusplus.client.modelpack.BbsModelPackAccess;
 import gbeic.bbsplusplus.client.modelpack.ModelPackArchive;
 import gbeic.bbsplusplus.client.modelpack.ModelPackPaths;
+import gbeic.bbsplusplus.client.particlepack.ParticlePackFiles;
 import mchorse.bbs_mod.data.storage.DataStorage;
 import org.apache.commons.compress.archivers.zip.Zip64Mode;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
@@ -21,6 +22,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -37,7 +39,7 @@ final class FilmPackArchive
     static final long MAX_FILE_BYTES = 32L << 30;
     static final long MAX_TOTAL_BYTES = 64L << 30;
 
-    record Result(Path films, Path models) {}
+    record Result(Path films, Path models, Path particles) {}
 
     interface SourceCheck
     {
@@ -48,11 +50,14 @@ final class FilmPackArchive
     {}
 
     static Result write(Path destination, FilmPackScan.Report report, FilmPackWorld.Snapshot world, boolean withModels,
-        String minecraftVersion, String bbsVersion, SourceCheck check) throws IOException, InterruptedException
+        ParticlePackFiles.Export particlePack, String minecraftVersion, String bbsVersion, SourceCheck check)
+        throws IOException, InterruptedException
     {
         Path films = destination.toAbsolutePath().normalize();
-        Path models = withModels ? companion(films) : null;
-        checkTarget(films, withModels, world == null ? null : world.world());
+        boolean withParticles = particlePack != null;
+        checkTarget(films, withModels, withParticles, world == null ? null : world.world());
+        Path models = withModels ? companion(films, "-models.zip") : null;
+        Path particles = withParticles ? companion(films, "-particles.zip") : null;
         checkAssets(report);
         check.run();
         checkInterrupted();
@@ -96,12 +101,21 @@ final class FilmPackArchive
         {
             writeFilms(staging.films, filmFiles, report.assetFiles(), world, manifestBytes);
             verify(staging.films, expected, filmFiles, manifestBytes);
+            Map<Path, Path> outputs = new LinkedHashMap<>();
             if (models != null)
             {
                 var modelPack = ModelPackArchive.scanFiles(report.localModels(), modelSources(report), bbsVersion,
                     BbsModelPackAccess::isModelResource);
                 ModelPackArchive.write(staging.models, modelPack, BbsModelPackAccess::isModelResource);
+                outputs.put(staging.models, models);
             }
+            if (particles != null)
+            {
+                checkInterrupted();
+                particlePack.write(staging.particles);
+                outputs.put(staging.particles, particles);
+            }
+            outputs.put(staging.films, films);
             checkAssets(report);
             if (world != null)
             {
@@ -109,39 +123,12 @@ final class FilmPackArchive
             }
             check.run();
             checkInterrupted();
-            if (models == null)
-            {
-                publish(staging.films, films);
-            }
-            else
-            {
-                FilmPackScan.Stamp stagedModel = FilmPackScan.Stamp.read(staging.models);
-                publish(staging.models, models);
-                try
-                {
-                    publish(staging.films, films);
-                }
-                catch (IOException exception)
-                {
-                    try
-                    {
-                        if (stagedModel != null && stagedModel.equals(FilmPackScan.Stamp.read(models)))
-                        {
-                            Files.delete(models);
-                        }
-                    }
-                    catch (IOException cleanup)
-                    {
-                        exception.addSuppressed(cleanup);
-                    }
-                    throw exception;
-                }
-            }
+            publish(outputs);
         }
-        return new Result(films, models);
+        return new Result(films, models, particles);
     }
 
-    static void checkTarget(Path target, boolean withModels, FilmPackWorld world) throws IOException
+    static void checkTarget(Path target, boolean withModels, boolean withParticles, FilmPackWorld world) throws IOException
     {
         Path path = target.toAbsolutePath().normalize();
         String name = path.getFileName().toString();
@@ -157,14 +144,18 @@ final class FilmPackArchive
         requireAvailable(path);
         if (withModels)
         {
-            requireAvailable(companion(path));
+            requireAvailable(companion(path, "-models.zip"));
+        }
+        if (withParticles)
+        {
+            requireAvailable(companion(path, "-particles.zip"));
         }
     }
 
-    private static Path companion(Path film)
+    private static Path companion(Path film, String suffix)
     {
         String name = film.getFileName().toString();
-        return film.resolveSibling(name.substring(0, name.length() - 4) + "-models.zip");
+        return film.resolveSibling(name.substring(0, name.length() - 4) + suffix);
     }
 
     private static Map<String, Path> modelSources(FilmPackScan.Report report)
@@ -401,6 +392,39 @@ final class FilmPackArchive
         }
     }
 
+    private static void publish(Map<Path, Path> outputs) throws IOException
+    {
+        Map<Path, FilmPackScan.Stamp> published = new LinkedHashMap<>();
+        try
+        {
+            for (var output : outputs.entrySet())
+            {
+                Path target = output.getValue();
+                FilmPackScan.Stamp stamp = FilmPackScan.Stamp.read(output.getKey());
+                publish(output.getKey(), target);
+                published.put(target, stamp);
+            }
+        }
+        catch (IOException | RuntimeException exception)
+        {
+            for (var file : published.entrySet())
+            {
+                try
+                {
+                    if (file.getValue() != null && file.getValue().equals(FilmPackScan.Stamp.read(file.getKey())))
+                    {
+                        Files.delete(file.getKey());
+                    }
+                }
+                catch (IOException | RuntimeException cleanup)
+                {
+                    exception.addSuppressed(cleanup);
+                }
+            }
+            throw exception;
+        }
+    }
+
     private static void publish(Path staged, Path target) throws IOException
     {
         try
@@ -418,31 +442,41 @@ final class FilmPackArchive
         private final Path directory;
         private final Path films;
         private final Path models;
+        private final Path particles;
 
         Staging(Path parent) throws IOException
         {
             this.directory = Files.createTempDirectory(parent, ".bbs-film-pack-");
             this.films = this.directory.resolve("films.zip");
             this.models = this.directory.resolve("models.zip");
+            this.particles = this.directory.resolve("particles.zip");
         }
 
         @Override
         public void close() throws IOException
         {
-            try
-            {
-                Files.deleteIfExists(this.films);
-            }
-            finally
+            IOException failure = null;
+            for (Path path : List.of(this.films, this.models, this.particles, this.directory))
             {
                 try
                 {
-                    Files.deleteIfExists(this.models);
+                    Files.deleteIfExists(path);
                 }
-                finally
+                catch (IOException exception)
                 {
-                    Files.deleteIfExists(this.directory);
+                    if (failure == null)
+                    {
+                        failure = exception;
+                    }
+                    else
+                    {
+                        failure.addSuppressed(exception);
+                    }
                 }
+            }
+            if (failure != null)
+            {
+                throw failure;
             }
         }
     }

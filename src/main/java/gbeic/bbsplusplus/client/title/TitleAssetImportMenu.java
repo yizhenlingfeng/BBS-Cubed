@@ -6,11 +6,13 @@ import gbeic.bbsplusplus.settings.CubedAddonState;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
-import mchorse.bbs_mod.ui.framework.UIRenderingContext;
+import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
+import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
+import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
 import mchorse.bbs_mod.ui.utils.UI;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.TitleScreen;
@@ -24,29 +26,50 @@ import java.util.Objects;
 
 final class TitleAssetImportMenu extends UIBaseMenu
 {
-    private final TitleScreen parent;
+    private final ImportPanel panel = new ImportPanel();
     private final UIStringList archives;
     private final UIElement preview = new UIElement();
     private final UIButton addZip;
+    private final UIButton importAll;
     private String previewPath;
+    private long previewRevision;
+    private boolean busy;
 
     private TitleAssetImportMenu(TitleScreen parent)
     {
-        this.parent = parent;
-        this.archives = new UIStringList(list -> this.previewSelected());
+        var layer = new UIOverlay()
+        {
+            @Override
+            public void closeItself()
+            {
+                if (!TitleAssetImportMenu.this.busy) super.closeItself();
+            }
+        };
+        this.panel.relative(layer).xy(0.5F, 0.5F).anchor(0.5F).bounds(layer, 0);
+        this.panel.close.tooltip(key("back"));
+        this.panel.onClose(event -> MinecraftClient.getInstance().setScreen(parent));
+
+        var content = this.panel.content;
+        this.preview.relative(content).xy(9, 10).w(0.65F, -13).h(1F, -45);
+        this.archives = new UIStringList(list -> this.previewSelected())
+        {
+            @Override
+            protected String elementToString(UIContext context, int index, String path)
+            {
+                return Path.of(path).getFileName().toString();
+            }
+        };
         this.archives.scroll.cancelScrollEdge = true;
-        var title = UI.label(key("title"));
-        title.relative(this.main).xy(12, 12).w(1F, -24).h(20);
-        var hint = UI.label(key("hint"));
-        hint.relative(this.main).xy(12, 32).w(1F, -24).h(20);
-        this.preview.relative(this.main).xy(12, 54).w(0.66F, -16).h(1F, -92);
         this.archives.background();
-        this.archives.relative(this.main).x(0.66F, 4).y(54).w(0.34F, -16).h(1F, -92);
+        this.archives.relative(content).x(0.65F, 4).y(10).w(0.35F, -13).h(1F, -45);
         this.addZip = new UIButton(key("add_zip"), button -> this.pickArchives());
-        this.addZip.relative(this.main).x(12).y(1F, -32).w(0.66F, -16).h(20);
-        UIButton back = new UIButton(key("back"), button -> this.closeMenu());
-        back.relative(this.main).x(0.66F, 4).y(1F, -32).w(0.34F, -16).h(20);
-        this.main.add(title, hint, this.preview, this.archives, this.addZip, back);
+        this.addZip.relative(content).x(9).y(1F, -28).w(0.65F, -13).h(20);
+        this.importAll = new UIButton(key("import_all"), button -> this.importAll());
+        this.importAll.relative(content).x(0.65F, 4).y(1F, -28).w(0.35F, -13).h(20);
+        this.importAll.tooltip(key("import_all_hint"));
+        this.importAll.setEnabled(false);
+        content.add(this.preview, this.archives, this.addZip, this.importAll);
+        UIOverlay.setupPanel(this.context, layer, this.panel);
         this.showPreview(UI.label(key("empty")).labelAnchor(0.5F, 0.5F));
     }
 
@@ -54,8 +77,21 @@ final class TitleAssetImportMenu extends UIBaseMenu
     {
         if (CubedAddonState.isEnabled())
         {
-            UIScreen.open(new TitleAssetImportMenu(parent));
+            MinecraftClient.getInstance().setScreen(new TitleAssetImportScreen(parent, new TitleAssetImportMenu(parent)));
         }
+    }
+
+    void acceptPaths(String[] paths)
+    {
+        if (!this.active() || this.busy) return;
+        String selected = this.archives.getCurrentFirst();
+        for (String path : paths)
+        {
+            this.addArchive(Path.of(path));
+        }
+        if (selected != null) this.archives.setCurrent(selected);
+        else if (!this.archives.getList().isEmpty()) this.archives.setIndex(0);
+        this.previewSelected();
     }
 
     private void pickArchives()
@@ -72,18 +108,7 @@ final class TitleAssetImportMenu extends UIBaseMenu
                 patterns.put(stack.UTF8("*.zip")).flip();
                 return TinyFileDialogs.tinyfd_openFileDialog(title, start + File.separator, patterns, filter, true);
             }
-        }, files ->
-        {
-            if (!this.active()) return;
-            String selected = this.archives.getCurrentFirst();
-            for (String path : files.getPath().split("\\|"))
-            {
-                this.addArchive(Path.of(path));
-            }
-            if (selected != null) this.archives.setCurrent(selected);
-            else if (!this.archives.getList().isEmpty()) this.archives.setIndex(0);
-            this.previewSelected();
-        });
+        }, files -> this.acceptPaths(files.getPath().split("\\|")));
     }
 
     private void addArchive(Path file)
@@ -93,11 +118,13 @@ final class TitleAssetImportMenu extends UIBaseMenu
         if (zip(path) && Files.isRegularFile(path) && !this.archives.getList().contains(entry))
         {
             this.archives.add(entry);
+            this.importAll.setEnabled(true);
         }
     }
 
     private static boolean zip(Path path)
     {
+        if (path.getFileName() == null) return false;
         String name = path.getFileName().toString();
         return name.length() >= 4 && name.regionMatches(true, name.length() - 4, ".zip", 0, 4);
     }
@@ -110,16 +137,27 @@ final class TitleAssetImportMenu extends UIBaseMenu
     private void previewSelected()
     {
         String selected = this.archives.getCurrentFirst();
-        if (!this.active() || Objects.equals(selected, this.previewPath)) return;
+        if (!this.active() || this.busy || Objects.equals(selected, this.previewPath)) return;
 
         this.previewPath = selected;
+        long revision = ++this.previewRevision;
         if (selected == null)
         {
             this.showPreview(UI.label(key("empty")).labelAnchor(0.5F, 0.5F));
             return;
         }
+        this.archives.tooltip(IKey.constant(selected));
         FilmPackImportMenus.previewArchive(this.context, Path.of(selected),
-            () -> this.active() && selected.equals(this.previewPath), this::showPreview, this::setImportBusy);
+            () -> this.active() && revision == this.previewRevision, this::showPreview, this::setImportBusy);
+    }
+
+    private void importAll()
+    {
+        if (!this.active() || this.busy || this.archives.getList().isEmpty()) return;
+        this.previewPath = null;
+        this.previewRevision++;
+        FilmPackImportMenus.importAll(this.context, this.archives.getList().stream().map(Path::of).toList(),
+            this::active, this::showPreview, this::setImportBusy);
     }
 
     private void showPreview(UIElement content)
@@ -132,8 +170,11 @@ final class TitleAssetImportMenu extends UIBaseMenu
 
     private void setImportBusy(boolean busy)
     {
+        this.busy = busy;
         this.archives.setEnabled(!busy);
         this.addZip.setEnabled(!busy);
+        this.importAll.setEnabled(!busy && !this.archives.getList().isEmpty());
+        this.panel.close.setEnabled(!busy);
     }
 
     @Override
@@ -143,19 +184,38 @@ final class TitleAssetImportMenu extends UIBaseMenu
     }
 
     @Override
-    protected void preRenderMenu(UIRenderingContext context)
-    {
-        context.batcher.box(0, 0, this.width, this.height, 0xFF17191D);
-    }
-
-    @Override
     protected void closeMenu()
     {
-        MinecraftClient.getInstance().setScreen(this.parent);
+        this.panel.close();
     }
 
     private static IKey key(String name)
     {
         return L10n.lang("bbspp.ui.title_import." + name);
+    }
+
+    private static final class ImportPanel extends UIOverlayPanel
+    {
+        private ImportPanel()
+        {
+            super(key("title"));
+            this.wh(0.86F, 0.79F);
+        }
+
+        @Override
+        public void resize()
+        {
+            var viewport = this.getParent().area;
+            var flex = this.getFlex();
+            int width = Math.max(1, viewport.w);
+            int height = Math.max(1, viewport.h);
+
+            // A proportional size is the default. The native grip switches to pixels.
+            flex.w.max = flex.w.value == 0F ? width : Math.min(500, Math.max(1, width - 16));
+            flex.h.max = flex.h.value == 0F ? height : Math.min(248, Math.max(1, height - 16));
+            flex.w.min = Math.min(320, flex.w.max);
+            flex.h.min = Math.min(160, flex.h.max);
+            super.resize();
+        }
     }
 }

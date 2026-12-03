@@ -26,22 +26,22 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-final class FilmPackAssets
+public final class FilmPackAssets
 {
-    record Plugin(String id, String name) {}
+    public record Plugin(String id, String name) {}
 
-    record Asset(Path file, Plugin plugin, String reason) {}
+    public record Asset(Path file, Plugin plugin, String reason) {}
 
     private static final Set<String> EXTERNAL_SOURCES = Set.of("http", "https", "color", "skin", "skins", "minecraft");
     private final Map<String, List<ISourcePack>> packs;
     private final List<ModContainer> mods = List.copyOf(FabricLoader.getInstance().getAllMods());
 
-    FilmPackAssets(AssetProvider provider)
+    public FilmPackAssets(AssetProvider provider)
     {
         this.packs = ((FilmPackAssetProviderAccessor) provider).bbspp$getSourcePacks();
     }
 
-    Asset find(Link link) throws IOException
+    public Asset find(Link link) throws IOException
     {
         if (EXTERNAL_SOURCES.contains(link.source))
         {
@@ -76,6 +76,11 @@ final class FilmPackAssets
 
     List<Link> modelLinks(String key) throws IOException
     {
+        return this.modelLinks(key, true);
+    }
+
+    public List<Link> modelLinks(String key, boolean recursive) throws IOException
+    {
         Link root = Link.assets("models/" + ModelPackPaths.relative(key));
         Set<Link> links = new TreeSet<>(Comparator.comparing(Link::toString));
         for (ISourcePack pack : this.packs(root.source))
@@ -85,7 +90,7 @@ final class FilmPackAssets
                 Path directory = external.getFolder().toPath().resolve(root.path);
                 if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS))
                 {
-                    try (var paths = Files.walk(directory))
+                    try (var paths = Files.walk(directory, recursive ? Integer.MAX_VALUE : 1))
                     {
                         paths.filter(path -> !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
                             .map(path -> directory.relativize(path).toString().replace(File.separatorChar, '/'))
@@ -95,10 +100,10 @@ final class FilmPackAssets
             }
             else
             {
-                pack.getLinksFromPath(links, root, true);
+                pack.getLinksFromPath(links, root, recursive);
                 if (pack instanceof InternalAssetsSourcePack internal)
                 {
-                    this.collectInternal(internal, root, links);
+                    this.collectInternal(internal, root, links, recursive);
                 }
             }
         }
@@ -136,7 +141,7 @@ final class FilmPackAssets
         }
     }
 
-    private void collectInternal(InternalAssetsSourcePack pack, Link root, Set<Link> links) throws IOException
+    private void collectInternal(InternalAssetsSourcePack pack, Link root, Set<Link> links, boolean recursive) throws IOException
     {
         FilmPackInternalAssetsAccessor access = (FilmPackInternalAssetsAccessor) pack;
         String directory = access.bbspp$getInternalPrefix() + "/" + root.path;
@@ -148,7 +153,7 @@ final class FilmPackAssets
             {
                 continue;
             }
-            try (var paths = Files.walk(folder))
+            try (var paths = Files.walk(folder, recursive ? Integer.MAX_VALUE : 1))
             {
                 for (Path path : (Iterable<Path>) paths::iterator)
                 {

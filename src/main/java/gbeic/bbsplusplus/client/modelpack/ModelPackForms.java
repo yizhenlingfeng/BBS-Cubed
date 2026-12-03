@@ -25,12 +25,16 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.ui.forms.UIFormList;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,11 +48,12 @@ final class ModelPackForms
     private static final String NATIVE_TYPE = "$bbsType";
     private static final String VALUE = "value";
 
-    record Snapshot(Map<String, Path> models, List<ModelPackManifest.Category> categories)
+    record Snapshot(Map<String, Path> models, List<ModelPackManifest.Model> builtIns, List<ModelPackManifest.Category> categories)
     {
         Snapshot
         {
             models = Collections.unmodifiableMap(new LinkedHashMap<>(models));
+            builtIns = List.copyOf(builtIns);
             categories = List.copyOf(categories);
         }
     }
@@ -56,9 +61,13 @@ final class ModelPackForms
     private ModelPackForms()
     {}
 
-    static Snapshot snapshot(UIFormList list, List<ModelForm> selected) throws ModelPackException
+    static Snapshot snapshot(UIFormList list, List<ModelForm> selected) throws IOException
     {
+        ModelPackSources sources = new ModelPackSources();
         Map<String, Path> models = new LinkedHashMap<>();
+        Map<String, ModelPackManifest.Model> builtIns = new LinkedHashMap<>();
+        Set<String> keys = new LinkedHashSet<>();
+        List<ModelPackManifest.Member> uncategorized = new ArrayList<>();
         Set<Form> picked = Collections.newSetFromMap(new IdentityHashMap<>());
         Set<UserFormCategory> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         List<UserFormCategory> categories = new ArrayList<>();
@@ -67,18 +76,33 @@ final class ModelPackForms
         {
             picked.add(form);
             String key = ModelPackPaths.relative(form.model.get());
-            if (!models.containsKey(key))
+            if (keys.add(key))
             {
-                Path folder = BbsModelPackAccess.modelFolder(key);
-                models.put(key, folder);
-                if (folder == null || !java.nio.file.Files.isDirectory(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                ModelPackSources.Source source = sources.find(key);
+                if (source != null && source.pluginId() != null)
                 {
-                    missing.add(key);
+                    builtIns.put(key, ModelPackManifest.Model.builtIn(key, source.pluginId()));
+                }
+                else
+                {
+                    Path folder = source == null ? BbsModelPackAccess.modelFolder(key) : source.folder();
+                    if (folder == null || !Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS))
+                    {
+                        missing.add(key);
+                    }
+                    else
+                    {
+                        models.put(key, folder);
+                    }
                 }
             }
-            if (list.categoryOf(form) instanceof UserFormCategory category && seen.add(category))
+            if (list.categoryOf(form) instanceof UserFormCategory category)
             {
-                categories.add(category);
+                if (seen.add(category)) categories.add(category);
+            }
+            else if (builtIns.containsKey(key))
+            {
+                uncategorized.add(write(form));
             }
         }
         if (!missing.isEmpty())
@@ -94,20 +118,7 @@ final class ModelPackForms
             {
                 if (picked.contains(form) && form instanceof ModelForm model && list.categoryOf(form) == category)
                 {
-                    String key = model.model.get();
-                    try
-                    {
-                        MapType data = FormUtils.toData(model);
-                        if (data == null)
-                        {
-                            throw new ModelPackException(INVALID_FORM, key);
-                        }
-                        members.add(new ModelPackManifest.Member(key, encodeMap(data)));
-                    }
-                    catch (RuntimeException e)
-                    {
-                        throw new ModelPackException(INVALID_FORM, key, e);
-                    }
+                    members.add(write(model));
                 }
             }
             if (!members.isEmpty())
@@ -115,7 +126,33 @@ final class ModelPackForms
                 records.add(new ModelPackManifest.Category(category.visible.getId(), category.title.get(), members));
             }
         }
-        return new Snapshot(models, records);
+        if (!uncategorized.isEmpty())
+        {
+            Set<String> ids = new LinkedHashSet<>();
+            records.forEach(category -> ids.add(category.sourceId()));
+            String id = "bbspp:builtin-models";
+            for (int i = 2; ids.contains(id); i++) id = "bbspp:builtin-models-" + i;
+            records.add(new ModelPackManifest.Category(id, UIModelPackPreview.key("builtin_category").get(), uncategorized));
+        }
+        return new Snapshot(models, List.copyOf(builtIns.values()), records);
+    }
+
+    private static ModelPackManifest.Member write(ModelForm form) throws ModelPackException
+    {
+        String key = form.model.get();
+        try
+        {
+            MapType data = FormUtils.toData(form);
+            if (data == null)
+            {
+                throw new ModelPackException(INVALID_FORM, key);
+            }
+            return new ModelPackManifest.Member(key, encodeMap(data));
+        }
+        catch (RuntimeException e)
+        {
+            throw new ModelPackException(INVALID_FORM, key, e);
+        }
     }
 
     static ModelForm read(ModelPackManifest.Member member) throws ModelPackException

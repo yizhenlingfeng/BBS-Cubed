@@ -23,6 +23,7 @@
         "UIUndoListMixin",
         "UIOverlayUndoHistoryMixin",
         "UIDataPathListFilmLibraryMixin",
+        "UIListGridParticlePackMixin",
         "UIFilmPackDataOverlayMixin",
         "FilmPackAssetProviderAccessor",
         "FilmPackInternalAssetsAccessor",

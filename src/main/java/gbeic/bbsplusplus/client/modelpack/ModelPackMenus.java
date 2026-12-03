@@ -186,6 +186,39 @@ public final class ModelPackMenus
         importPreview(context, path, null, active, new InlineImport(show, setBusy));
     }
 
+    public static void installArchive(Path path, BooleanSupplier active, Consumer<IKey> success, Consumer<IKey> failure)
+    {
+        var visible = List.copyOf(BBSModClient.getModels().getAvailableKeys());
+        Path target = ModelPackInstall.destination();
+        submit(() -> inspect(path, target, visible), data ->
+        {
+            if (!active.getAsBoolean()) return;
+            try
+            {
+                var preview = ModelPackInstall.preview(path, data.archive(), data.conflicts());
+                var chosen = preview.selection().freeze();
+                if (chosen.isEmpty())
+                {
+                    failure.accept(key("error_target_conflict").format(path.getFileName()));
+                    return;
+                }
+                installSelection(preview, chosen, active, success, error -> failure.accept(errorMessage(error)));
+            }
+            catch (Exception error)
+            {
+                failure.accept(errorMessage(error));
+            }
+        }, error -> failure.accept(errorMessage(error)));
+    }
+
+    private static Inspected inspect(Path path, Path target, List<String> visible) throws java.io.IOException
+    {
+        var inspection = ModelPackArchive.inspect(path, BbsModelPackAccess::isModelResource);
+        var keys = inspection.manifest().entries().stream().filter(model -> !model.isBuiltIn())
+            .map(ModelPackManifest.Model::modelKey).toList();
+        return new Inspected(inspection, ModelPackSelection.conflicts(target, keys, visible));
+    }
+
     private static void importPreview(UIContext context, Path path, ModelPackInstall.Preview previous,
         BooleanSupplier active, InlineImport inline)
     {
@@ -194,12 +227,7 @@ public final class ModelPackMenus
         Path target = ModelPackInstall.destination();
         if (inline == null) context.notifyInfo(key("scanning"));
         else inline.showStatus(key("scanning"));
-        submit(() ->
-        {
-            var inspection = ModelPackArchive.inspect(path, BbsModelPackAccess::isModelResource);
-            var keys = inspection.manifest().entries().stream().map(ModelPackManifest.Model::modelKey).toList();
-            return new Inspected(inspection, ModelPackSelection.conflicts(target, keys, visible));
-        }, data ->
+        submit(() -> inspect(path, target, visible), data ->
         {
             if (token != request || !active.getAsBoolean())
             {
@@ -258,25 +286,32 @@ public final class ModelPackMenus
         }
         panel.busy(true);
         if (inline != null) inline.setBusy().accept(true);
+        installSelection(preview, chosen, () -> active.getAsBoolean() && panel.isOpen(), message ->
+        {
+            if (inline == null) panel.close();
+            else
+            {
+                inline.setBusy().accept(false);
+                importPreview(context, preview.archive(), null, active, inline);
+            }
+            context.notifySuccess(message);
+        }, error -> handleInstallFailure(context, preview, panel, error, active, inline));
+    }
+
+    private static void installSelection(ModelPackInstall.Preview preview, ModelPackSelection.Commit chosen,
+        BooleanSupplier active, Consumer<IKey> success, Consumer<Exception> failure)
+    {
         submit(() -> ModelPackInstall.stage(preview.archive(), preview.inspection(), chosen), staged ->
         {
             try
             {
-                if (active.getAsBoolean() && panel.isOpen())
-                {
-                    ModelPackInstall.commit(preview, staged, title -> key("import_suffix").format(title).get());
-                    if (inline == null) panel.close();
-                    else
-                    {
-                        inline.setBusy().accept(false);
-                        importPreview(context, preview.archive(), null, active, inline);
-                    }
-                    context.notifySuccess(key("installed").format(chosen.models().size(), chosen.categories().size(), chosen.members()));
-                }
+                if (!active.getAsBoolean()) return;
+                ModelPackInstall.commit(preview, staged);
+                success.accept(key("installed").format(chosen.models().size(), chosen.categories().size(), chosen.members()));
             }
             catch (Exception error)
             {
-                handleInstallFailure(context, preview, panel, error, active, inline);
+                failure.accept(error);
             }
             finally
             {
@@ -284,9 +319,9 @@ public final class ModelPackMenus
                 {
                     staged.close();
                     return null;
-                }, ignored -> {}, error -> report(context, error));
+                }, ignored -> {}, error -> BBSPlusPlusMod.LOGGER.warn("Could not clean model pack staging", error));
             }
-        }, error -> handleInstallFailure(context, preview, panel, error, active, inline));
+        }, failure);
     }
 
     private static void handleInstallFailure(UIContext context, ModelPackInstall.Preview preview, UIModelPackPreview panel,
@@ -334,7 +369,8 @@ public final class ModelPackMenus
         long token = ++request;
         String version = BbsModelPackAccess.version();
         context.notifyInfo(key("scanning"));
-        submit(() -> ModelPackArchive.scan(snapshot.models(), snapshot.categories(), version, BbsModelPackAccess::isModelResource), plan ->
+        submit(() -> ModelPackArchive.scan(snapshot.models(), snapshot.builtIns(), snapshot.categories(), version,
+            BbsModelPackAccess::isModelResource), plan ->
         {
             if (token == request && active(list, context))
             {

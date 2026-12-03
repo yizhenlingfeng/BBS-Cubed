@@ -19,7 +19,15 @@ import java.util.stream.Collectors;
 
 public final class ModelPackSelection
 {
-    public enum ConflictKind { EXISTING_MODEL, MODEL_KEY, DESTINATION, DESCENDANT }
+    public enum ConflictKind
+    {
+        EXISTING_MODEL, BUILTIN_MODEL, MISSING_PLUGIN, MISSING_BUILTIN_MODEL, MODEL_KEY, DESTINATION, DESCENDANT;
+
+        boolean reusable()
+        {
+            return this == EXISTING_MODEL || this == BUILTIN_MODEL;
+        }
+    }
 
     public record Conflict(ConflictKind kind, String detail) {}
 
@@ -54,9 +62,14 @@ public final class ModelPackSelection
     {
         this.manifest = manifest;
         Map<String, Conflict> conflicts = new LinkedHashMap<>(directConflicts);
-        manifest.entries().forEach(model -> this.modelKeys.add(model.modelKey()));
+        manifest.entries().stream().filter(model -> !model.isBuiltIn())
+            .forEach(model -> this.modelKeys.add(model.modelKey()));
         for (String blocked : directConflicts.keySet())
         {
+            if (!this.modelKeys.contains(blocked))
+            {
+                continue;
+            }
             for (String parent = ModelPackPaths.parent(blocked); !parent.isEmpty(); parent = ModelPackPaths.parent(parent))
             {
                 if (this.modelKeys.contains(parent))
@@ -148,7 +161,7 @@ public final class ModelPackSelection
         {
             String key = member.modelKey();
             Conflict conflict = this.conflicts.get(key);
-            return this.selected(key) || (conflict != null && conflict.kind() == ConflictKind.EXISTING_MODEL);
+            return this.selected(key) || (conflict != null && conflict.kind().reusable());
         }).toList();
     }
 

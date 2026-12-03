@@ -2,6 +2,7 @@ package gbeic.bbsplusplus.client.filmpack;
 
 import gbeic.bbsplusplus.client.modelpack.BbsModelPackAccess;
 import gbeic.bbsplusplus.client.modelpack.ModelPackPaths;
+import gbeic.bbsplusplus.client.particlepack.ParticlePackFiles;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.migration.SaveVersion;
 import mchorse.bbs_mod.data.storage.DataStorage;
@@ -9,12 +10,14 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
@@ -33,7 +36,7 @@ import static gbeic.bbsplusplus.client.modelpack.ModelPackManifest.MODELS_PATH;
 
 final class FilmPackScan
 {
-    enum Kind { FILM, MODEL, FILE, EXTERNAL, MISSING }
+    enum Kind { FILM, MODEL, PARTICLE, FILE, EXTERNAL, MISSING }
 
     record Entry(Kind kind, String name, long bytes, String reason, FilmPackAssets.Plugin plugin) {}
     record Use(Entry entry, String location) {}
@@ -51,7 +54,7 @@ final class FilmPackScan
     record AssetFile(Path path, Stamp stamp, Link link) {}
 
     record Report(List<Film> films, Map<Entry, Set<Entry>> modelFiles, Map<String, AssetFile> assetFiles,
-        Set<String> localModels, long bytes)
+        Set<String> localModels, List<String> particles, long bytes)
     {
         int selected()
         {
@@ -83,6 +86,7 @@ final class FilmPackScan
     private final String world;
     private final Map<String, Entry> filmEntries = new LinkedHashMap<>();
     private final Map<String, Entry> models = new HashMap<>();
+    private final Map<String, Entry> particles = new LinkedHashMap<>();
     private final Map<Link, Entry> assets = new HashMap<>();
     private final Map<String, AssetFile> files = new LinkedHashMap<>();
     private final Map<Entry, Set<Entry>> modelFiles = new LinkedHashMap<>();
@@ -169,8 +173,10 @@ final class FilmPackScan
         }
         long bytes = result.stream().mapToLong(film -> film.entry().bytes()).sum()
             + this.files.values().stream().mapToLong(file -> file.stamp().size()).sum();
+        List<String> exportableParticles = this.particles.values().stream()
+            .filter(entry -> entry.kind() == Kind.PARTICLE).map(Entry::name).toList();
         return new Report(List.copyOf(result), Collections.unmodifiableMap(this.modelFiles),
-            Collections.unmodifiableMap(this.files), Collections.unmodifiableSet(this.localModels), bytes);
+            Collections.unmodifiableMap(this.files), Collections.unmodifiableSet(this.localModels), exportableParticles, bytes);
     }
 
     private Entry resolve(FilmPackReferences.Reference ref)
@@ -180,6 +186,7 @@ final class FilmPackScan
             case FILM -> this.inWorld(ref.world()) ? this.filmEntries.get(ref.name())
                 : issue(Kind.EXTERNAL, ref.world() + " / " + ref.name(), "other_world");
             case MODEL -> this.models.computeIfAbsent(ref.name(), this::scanModel);
+            case PARTICLE -> this.particles.computeIfAbsent(ref.name(), FilmPackScan::scanParticle);
             case ASSET -> this.assets.computeIfAbsent(ref.link(), this::scanAsset);
             case REGISTRY -> new Entry(Kind.EXTERNAL, ref.name(), 0, "registry", this.sourcePacks.registryOwner(ref.name()));
             case INVALID -> issue(Kind.MISSING, ref.name(), "unresolved");
@@ -189,6 +196,23 @@ final class FilmPackScan
     private boolean inWorld(String scope)
     {
         return scope.isEmpty() || scope.equals(this.world);
+    }
+
+    private static Entry scanParticle(String key)
+    {
+        try
+        {
+            ParticlePackFiles.checkParticle(key);
+            return new Entry(Kind.PARTICLE, key, 0, "particle", null);
+        }
+        catch (FileNotFoundException | NoSuchFileException exception)
+        {
+            return issue(Kind.MISSING, key, "particle_missing");
+        }
+        catch (IOException | RuntimeException exception)
+        {
+            return issue(Kind.MISSING, key, "particle_unreadable");
+        }
     }
 
     private Entry scanModel(String key)

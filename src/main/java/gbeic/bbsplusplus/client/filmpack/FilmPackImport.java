@@ -1,6 +1,7 @@
 package gbeic.bbsplusplus.client.filmpack;
 
 import gbeic.bbsplusplus.client.modelpack.ModelPackManifest;
+import gbeic.bbsplusplus.client.particlepack.ParticlePackArchive;
 import net.minecraft.world.level.storage.LevelStorage;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipFile;
@@ -31,6 +32,9 @@ import java.util.zip.CRC32;
 
 final class FilmPackImport
 {
+    enum Format { FILM, MODEL, PARTICLE }
+
+    record Archive(Format format, Inspection film) {}
     record FileEntry(String target, long size, long crc, boolean world) {}
     record Inspection(FilmPackImportManifest manifest, Map<String, FileEntry> entries, FilmPackScan.Stamp stamp) {}
     record Staged(Path root, Path world, Path saves, FilmPackImportManifest manifest) implements AutoCloseable
@@ -85,15 +89,15 @@ final class FilmPackImport
     private FilmPackImport()
     {}
 
-    static Inspection inspect(Path archive) throws IOException, InterruptedException
+    static Archive inspectArchive(Path archive) throws IOException, InterruptedException
     {
         try (ZipFile zip = open(archive))
         {
-            return inspect(archive, zip);
+            return inspectArchive(archive, zip);
         }
     }
 
-    private static Inspection inspect(Path archive, ZipFile zip) throws IOException, InterruptedException
+    private static Archive inspectArchive(Path archive, ZipFile zip) throws IOException, InterruptedException
     {
         FilmPackScan.Stamp stamp = FilmPackScan.Stamp.read(archive);
         var manifests = zip.getEntries(FilmPackManifest.PATH).iterator();
@@ -112,7 +116,11 @@ final class FilmPackImport
         String format = FilmPackImportManifest.string(root, "format");
         if (ModelPackManifest.FORMAT.equals(format))
         {
-            return null;
+            return new Archive(Format.MODEL, null);
+        }
+        if (ParticlePackArchive.FORMAT.equals(format))
+        {
+            return new Archive(Format.PARTICLE, null);
         }
         if (!FilmPackManifest.FORMAT.equals(format))
         {
@@ -177,18 +185,38 @@ final class FilmPackImport
         }
         FilmPackImportManifest.require(worldFiles == manifest.worldFiles() && worldBytes == manifest.worldBytes()
             && entries.size() == worldFiles + manifest.files().size() && entries.keySet().containsAll(manifest.files().keySet())
-            && entries.containsKey(manifest.worldPrefix() + FilmPackWorld.LEVEL)
-            && entries.containsKey(manifest.worldPrefix() + FilmPackWorld.ID_PATH), manifest.binding().name());
+            && (manifest.binding() == null || (entries.containsKey(manifest.worldPrefix() + FilmPackWorld.LEVEL)
+                && entries.containsKey(manifest.worldPrefix() + FilmPackWorld.ID_PATH))), FilmPackManifest.PATH);
         checkStamp(archive, stamp);
-        return new Inspection(manifest, Collections.unmodifiableMap(entries), stamp);
+        return new Archive(Format.FILM, new Inspection(manifest, Collections.unmodifiableMap(entries), stamp));
     }
 
     static Staged stage(Path archive, Inspection expected, LevelStorage storage) throws IOException, InterruptedException
     {
+        var manifest = expected.manifest();
+        if (manifest.binding() == null)
+        {
+            throw new FilmPackScan.Problem("import_no_world", archive.toString());
+        }
+        if (manifest.dataVersion() > FilmPackWorldVersion.currentDataVersion())
+        {
+            throw new FilmPackScan.Problem("import_world_version", Integer.toString(manifest.dataVersion()));
+        }
+        return stage(archive, expected, storage, true);
+    }
+
+    static Staged stageFilms(Path archive, Inspection expected, LevelStorage storage) throws IOException, InterruptedException
+    {
+        return stage(archive, expected, storage, false);
+    }
+
+    private static Staged stage(Path archive, Inspection expected, LevelStorage storage, boolean includeWorld)
+        throws IOException, InterruptedException
+    {
         checkStamp(archive, expected.stamp());
         try (ZipFile zip = open(archive))
         {
-            Inspection actual = inspect(archive, zip);
+            Inspection actual = inspectArchive(archive, zip).film();
             if (!expected.equals(actual))
             {
                 throw new FilmPackScan.Problem("import_changed", archive.toString());
@@ -207,12 +235,18 @@ final class FilmPackImport
                 for (var item : actual.entries().entrySet())
                 {
                     FilmPackArchive.checkInterrupted();
-                    restore(zip, item.getKey(), item.getValue(), result, films);
+                    if (includeWorld || !item.getValue().world())
+                    {
+                        restore(zip, item.getKey(), item.getValue(), result, films);
+                    }
                 }
-                FilmPackWorld.Level level = FilmPackWorld.readLevel(storage, result.world());
-                FilmPackImportManifest.require(level.dataVersion() == actual.manifest().dataVersion(), FilmPackWorld.LEVEL);
-                var worldId = FilmPackWorld.readId(result.world().resolve(FilmPackWorld.ID_PATH));
-                FilmPackImportManifest.require(worldId.equals(actual.manifest().binding().id()), FilmPackWorld.ID_PATH);
+                if (includeWorld)
+                {
+                    FilmPackWorld.Level level = FilmPackWorld.readLevel(storage, result.world());
+                    FilmPackImportManifest.require(level.dataVersion() == actual.manifest().dataVersion(), FilmPackWorld.LEVEL);
+                    var worldId = FilmPackWorld.readId(result.world().resolve(FilmPackWorld.ID_PATH));
+                    FilmPackImportManifest.require(worldId.equals(actual.manifest().binding().id()), FilmPackWorld.ID_PATH);
+                }
                 checkStamp(archive, expected.stamp());
                 return result;
             }
@@ -267,7 +301,8 @@ final class FilmPackImport
         }
         if (file.target.startsWith(FilmPackWorld.FILMS_PATH))
         {
-            FilmPackFilmData.restore(target, staging.manifest.sourceScope(), films);
+            var links = staging.manifest.filmLinks().getOrDefault(name, Map.of());
+            FilmPackFilmData.restore(target, staging.manifest.sourceScope(), films, links);
         }
     }
 

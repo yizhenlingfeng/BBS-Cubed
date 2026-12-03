@@ -90,6 +90,14 @@ public final class ModelPackArchive
     public static Export scan(Map<String, Path> selected, List<ModelPackManifest.Category> categories,
         String bbsVersion, Predicate<String> modelResource) throws IOException
     {
+        return scan(selected, List.of(), categories, bbsVersion, modelResource);
+    }
+
+    static Export scan(Map<String, Path> selected, List<ModelPackManifest.Model> builtIns,
+        List<ModelPackManifest.Category> categories, String bbsVersion, Predicate<String> modelResource) throws IOException
+    {
+        Set<String> referenceRoots = new LinkedHashSet<>();
+        builtIns.forEach(model -> referenceRoots.add(MODELS_PATH + model.modelKey()));
         Map<String, Source> sources = new LinkedHashMap<>();
         Layout layout = new Layout();
         for (Map.Entry<String, Path> model : selected.entrySet())
@@ -115,6 +123,10 @@ public final class ModelPackArchive
                 @Override
                 public FileVisitResult preVisitDirectory(Path path, BasicFileAttributes attributes) throws IOException
                 {
+                    if (referenceRoots.contains(archiveName(path)))
+                    {
+                        return FileVisitResult.SKIP_SUBTREE;
+                    }
                     if (attributes.isOther() || attributes.isSymbolicLink())
                     {
                         throw new ModelPackException(INVALID_PATH, path.toString());
@@ -134,10 +146,15 @@ public final class ModelPackArchive
                     return FileVisitResult.CONTINUE;
                 }
 
-                private void add(Path path, boolean directory, long size) throws IOException
+                private String archiveName(Path path)
                 {
                     String suffix = root.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
-                    String name = MODELS_PATH + key + (suffix.isEmpty() ? "" : "/" + suffix);
+                    return MODELS_PATH + key + (suffix.isEmpty() ? "" : "/" + suffix);
+                }
+
+                private void add(Path path, boolean directory, long size) throws IOException
+                {
+                    String name = archiveName(path);
                     FileEntry entry = new FileEntry(ModelPackPaths.relative(name), directory, size);
                     Source source = new Source(path, entry);
                     Source before = sources.putIfAbsent(name, source);
@@ -153,7 +170,7 @@ public final class ModelPackArchive
             });
         }
 
-        return export(selected.keySet(), categories, bbsVersion, modelResource, sources.values());
+        return export(selected.keySet(), builtIns, categories, bbsVersion, modelResource, sources.values());
     }
 
     public static Export scanFiles(Collection<String> selected, Map<String, Path> files, String bbsVersion,
@@ -174,11 +191,12 @@ public final class ModelPackArchive
             layout.add(entry);
             sources.add(new Source(path, entry));
         }
-        return export(selected, List.of(), bbsVersion, modelResource, sources);
+        return export(selected, List.of(), List.of(), bbsVersion, modelResource, sources);
     }
 
-    private static Export export(Collection<String> selected, List<ModelPackManifest.Category> categories,
-        String bbsVersion, Predicate<String> modelResource, Collection<Source> sources) throws ModelPackException
+    private static Export export(Collection<String> selected, List<ModelPackManifest.Model> builtIns,
+        List<ModelPackManifest.Category> categories, String bbsVersion, Predicate<String> modelResource,
+        Collection<Source> sources) throws ModelPackException
     {
         Set<String> keys = new LinkedHashSet<>();
         List<FileEntry> files = sources.stream().map(Source::entry).toList();
@@ -192,8 +210,9 @@ public final class ModelPackArchive
             keys.add(key);
         }
         discovered.stream().sorted().forEach(keys::add);
-        ModelPackManifest manifest = new ModelPackManifest(bbsVersion,
-            keys.stream().map(ModelPackManifest.Model::new).toList(), categories);
+        List<ModelPackManifest.Model> models = new ArrayList<>(keys.stream().map(ModelPackManifest.Model::new).toList());
+        models.addAll(builtIns);
+        ModelPackManifest manifest = new ModelPackManifest(bbsVersion, models, categories);
         manifest.validate();
         return new Export(manifest, sources);
     }
@@ -431,8 +450,14 @@ public final class ModelPackArchive
     {
         Set<String> discovered = discover(files, resource);
         Set<String> roots = new LinkedHashSet<>();
+        Set<String> references = new LinkedHashSet<>();
         for (ModelPackManifest.Model model : manifest.entries())
         {
+            if (model.isBuiltIn())
+            {
+                references.add(MODELS_PATH + model.modelKey());
+                continue;
+            }
             if (!discovered.remove(model.modelKey()))
             {
                 throw new ModelPackException(MODEL_NOT_FOUND, model.modelKey());
@@ -445,8 +470,11 @@ public final class ModelPackArchive
         }
         for (FileEntry file : files)
         {
-            if (containingRoot(file.name(), roots) == null
-                && !(file.directory() && roots.stream().anyMatch(root -> ModelPackPaths.inside(root, file.name()))))
+            String root = containingRoot(file.name(), roots);
+            String reference = containingRoot(file.name(), references);
+            boolean belongsToModel = root != null && (reference == null || root.length() > reference.length());
+            if (!belongsToModel
+                && !(file.directory() && roots.stream().anyMatch(path -> ModelPackPaths.inside(path, file.name()))))
             {
                 throw new ModelPackException(INVALID_ARCHIVE, file.name());
             }

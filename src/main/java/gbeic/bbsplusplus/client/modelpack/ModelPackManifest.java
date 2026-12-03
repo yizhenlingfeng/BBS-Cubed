@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import static gbeic.bbsplusplus.client.modelpack.ModelPackException.Code.*;
 
@@ -27,6 +28,7 @@ public record ModelPackManifest(String bbsVersion, List<Model> entries, List<Cat
     public static final int VERSION = 1;
     public static final String MANIFEST_PATH = "metadata/manifest.json";
     public static final String MODELS_PATH = "content/models/";
+    private static final Pattern PLUGIN_ID = Pattern.compile("[a-z][a-z0-9_-]{1,63}");
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
 
     public ModelPackManifest
@@ -35,11 +37,21 @@ public record ModelPackManifest(String bbsVersion, List<Model> entries, List<Cat
         categories = List.copyOf(categories);
     }
 
-    public record Model(String modelKey, String path, String folderCategory)
+    public record Model(String modelKey, String path, String folderCategory, String pluginId)
     {
         public Model(String modelKey)
         {
-            this(modelKey, MODELS_PATH + modelKey, ModelPackPaths.parent(modelKey));
+            this(modelKey, MODELS_PATH + modelKey, ModelPackPaths.parent(modelKey), null);
+        }
+
+        public static Model builtIn(String modelKey, String pluginId)
+        {
+            return new Model(modelKey, null, ModelPackPaths.parent(modelKey), pluginId);
+        }
+
+        public boolean isBuiltIn()
+        {
+            return this.pluginId != null;
         }
     }
 
@@ -112,11 +124,20 @@ public record ModelPackManifest(String bbsVersion, List<Model> entries, List<Cat
         {
             JsonObject data = object(entry, "entries[]");
             String type = string(data, "type");
-            if (!"model".equals(type))
+            switch (type)
             {
-                throw new ModelPackException(UNSUPPORTED_ENTRY_TYPE, type);
+                case "model" -> models.add(new Model(string(data, "modelKey"), string(data, "path"),
+                    string(data, "folderCategory"), null));
+                case "builtin_model" ->
+                {
+                    if (data.has("path"))
+                    {
+                        throw new ModelPackException(INVALID_MANIFEST, "path");
+                    }
+                    models.add(new Model(string(data, "modelKey"), null, string(data, "folderCategory"), string(data, "pluginId")));
+                }
+                default -> throw new ModelPackException(UNSUPPORTED_ENTRY_TYPE, type);
             }
-            models.add(new Model(string(data, "modelKey"), string(data, "path"), string(data, "folderCategory")));
         }
 
         List<Category> categories = new ArrayList<>();
@@ -150,9 +171,11 @@ public record ModelPackManifest(String bbsVersion, List<Model> entries, List<Cat
         for (Model model : this.entries)
         {
             String key = ModelPackPaths.relative(model.modelKey());
-            String path = ModelPackPaths.relative(model.path());
             String folder = model.folderCategory().isEmpty() ? "" : ModelPackPaths.relative(model.folderCategory());
-            if (!path.equals(MODELS_PATH + key) || !folder.equals(ModelPackPaths.parent(key))
+            boolean validSource = model.isBuiltIn()
+                ? model.path() == null && PLUGIN_ID.matcher(model.pluginId()).matches()
+                : (MODELS_PATH + key).equals(ModelPackPaths.relative(model.path()));
+            if (!validSource || !folder.equals(ModelPackPaths.parent(key))
                 || !foldedKeys.add(ModelPackPaths.fold(key)))
             {
                 throw new ModelPackException(INVALID_MANIFEST, key);
@@ -192,9 +215,17 @@ public record ModelPackManifest(String bbsVersion, List<Model> entries, List<Cat
         for (Model model : this.entries)
         {
             JsonObject data = new JsonObject();
-            data.addProperty("type", "model");
             data.addProperty("modelKey", model.modelKey());
-            data.addProperty("path", model.path());
+            if (model.isBuiltIn())
+            {
+                data.addProperty("type", "builtin_model");
+                data.addProperty("pluginId", model.pluginId());
+            }
+            else
+            {
+                data.addProperty("type", "model");
+                data.addProperty("path", model.path());
+            }
             data.addProperty("folderCategory", model.folderCategory());
             models.add(data);
         }

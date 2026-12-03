@@ -48,6 +48,7 @@
         "UIColorMixin",
         "UIDashboardPanelMiniWindowMixin",
         "UIDataPathListParticleMixin",
+        "UIDataPathListParticlePackMixin",
         "UIDockLayoutMiniWindowMixin",
         "UIElementPoseBrushClickMixin",
         "UIElementReplayDragSnapshotMixin",

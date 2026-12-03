@@ -333,7 +333,6 @@ public class UIFilmLibraryColumn extends UIElement
         if (path == null)
         {
             this.selectedFolder = null;
-            this.view.selection().clear();
 
             return true;
         }
@@ -345,10 +344,7 @@ public class UIFilmLibraryColumn extends UIElement
         }
         else
         {
-            boolean ctrl = Window.isCtrlPressed();
-            boolean shift = Window.isShiftPressed();
-            this.view.selection().click(path, this.films, ctrl, shift);
-            if (ctrl || shift)
+            if (this.view.selection().click(path, this.films, Window.isCtrlPressed(), Window.isShiftPressed()))
             {
                 this.lastClickPath = null;
                 return true;

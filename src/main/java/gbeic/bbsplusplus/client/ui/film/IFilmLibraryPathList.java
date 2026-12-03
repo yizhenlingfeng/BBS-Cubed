@@ -21,6 +21,8 @@ public interface IFilmLibraryPathList
 
     FilmLibrarySelection bbspp$getFilmPackSelection();
 
+    boolean bbspp$isFilmPackSelected(DataPath row);
+
     /** 标记该列表由影片库使用，启用完整路径显示、路径搜索和排序偏好。 */
     void bbspp$setFilmLibraryMode(boolean enabled);
 

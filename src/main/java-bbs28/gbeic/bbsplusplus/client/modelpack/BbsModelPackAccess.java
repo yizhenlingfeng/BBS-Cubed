@@ -17,6 +17,12 @@ public final class BbsModelPackAccess
         return folder == null ? null : folder.toPath();
     }
 
+    static Link modelSource(String key)
+    {
+        var model = BBSModClient.getModels().models.get(key);
+        return model == null ? null : model.getSourceFile();
+    }
+
     public static boolean isModelResource(String path)
     {
         return BBSModClient.getModels().isRelodable(Link.assets(path));
