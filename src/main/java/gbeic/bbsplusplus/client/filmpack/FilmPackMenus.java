@@ -553,7 +553,7 @@ public final class FilmPackMenus
         }
     }
 
-    private static String minecraftVersion()
+    static String minecraftVersion()
     {
         return FabricLoader.getInstance().getModContainer("minecraft").orElseThrow()
             .getMetadata().getVersion().getFriendlyString();

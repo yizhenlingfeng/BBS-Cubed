@@ -41,7 +41,6 @@
   "bbspp.ui.film_pack.setting": "%s = %s",
   "bbspp.ui.film_pack.clip_name": "%s (%s)",
   "bbspp.ui.film_pack.clip": "Tick %s · %s",
-  "bbspp.ui.film_pack.plugin": "%s (ID %s)",
   "bbspp.ui.film_pack.config_unreadable": "Unreadable model configuration (%s)",
   "bbspp.ui.film_pack.bind_world": "Export with current world",
   "bbspp.ui.film_pack.world_hint": "Save and quit %s to include a copy of the world, with player data.",

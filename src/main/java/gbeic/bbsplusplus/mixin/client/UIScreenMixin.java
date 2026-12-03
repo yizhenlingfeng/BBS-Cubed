@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.mixin.client;
 
+import gbeic.bbsplusplus.client.modelpack.ModelPackMenus;
 import gbeic.bbsplusplus.util.AudioDropImporter;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.ui.film.UIClips;
@@ -18,17 +19,6 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 接管音频文件的拖入:原版 acceptFilePaths 在渲染线程同步跑 ffmpeg(大文件
- * 卡顿数秒),这里 HEAD 拦截纯音频拖入改走 {@link AudioDropImporter} 后台
- * 转换;释放点落在剪辑时间线上时,转换完成后直接在对应 tick/层创建音频剪辑。
- *
- * <p>释放坐标用 GLFW 实时查询:Windows 文件拖放(WM_DROPFILES)期间窗口收
- * 不到鼠标移动消息,MC 缓存的鼠标位置还停在拖动开始前;释放瞬间查询光标
- * 即为释放点。同理,拖动悬停期间系统不向窗口派发任何事件,"未松手跟随
- * 鼠标"在 GLFW 下无法实现,以释放点精确定位代替。非音频文件不拦截,照走
- * 原版导入。</p>
- */
 @Mixin(value = UIScreen.class, remap = false)
 public abstract class UIScreenMixin
 {
@@ -36,9 +26,20 @@ public abstract class UIScreenMixin
     private UIBaseMenu menu;
 
     @Inject(method = "acceptFilePaths", at = @At("HEAD"), cancellable = true, remap = false)
-    private void bbspp_cml$importAudioAsync(String[] paths, CallbackInfo ci)
+    private void bbspp_cml$handleFileDrop(String[] paths, CallbackInfo ci)
     {
-        if (this.menu == null || !AudioDropImporter.isAllAudio(paths))
+        if (this.menu == null)
+        {
+            return;
+        }
+
+        if (ModelPackMenus.importDroppedArchive(this.menu, paths))
+        {
+            ci.cancel();
+            return;
+        }
+
+        if (!AudioDropImporter.isAllAudio(paths))
         {
             return;
         }
@@ -66,7 +67,7 @@ public abstract class UIScreenMixin
             return;
         }
 
-        /* 释放点 UI 坐标 */
+        /* Windows may not deliver mouse motion during a file drag. */
         MinecraftClient client = MinecraftClient.getInstance();
         double[] cursorX = new double[1];
         double[] cursorY = new double[1];

@@ -1,5 +1,6 @@
 package gbeic.bbsplusplus.client.modelpack;
 
+import com.google.gson.JsonPrimitive;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.commons.compress.archivers.zip.ZipFile;
@@ -251,13 +252,33 @@ public final class ModelPackArchive
         }
     }
 
+    static boolean hasModelPackManifest(Path archive)
+    {
+        try (ZipFile zip = open(archive))
+        {
+            ZipArchiveEntry entry = zip.getEntry(MANIFEST_PATH);
+            if (entry == null || !zip.canReadEntryData(entry))
+            {
+                return false;
+            }
+
+            var format = ModelPackManifest.readRoot(manifestReader(zip, entry)).get("format");
+            return format instanceof JsonPrimitive value && value.isString()
+                && ModelPackManifest.FORMAT.equals(value.getAsString());
+        }
+        catch (IOException ignored)
+        {
+            return false;
+        }
+    }
+
     public static Inspection inspect(Path archive, Predicate<String> modelResource) throws IOException
     {
         String before = fingerprint(archive);
         try (ZipFile zip = open(archive))
         {
             Map<String, ZipArchiveEntry> entries = entries(zip);
-            ModelPackManifest manifest = manifest(zip, entries.get(MANIFEST_PATH));
+            ModelPackManifest manifest = ModelPackManifest.read(manifestReader(zip, entries.get(MANIFEST_PATH)));
             List<FileEntry> files = files(entries);
             checkModels(manifest, files, modelResource);
             for (FileEntry file : files)
@@ -360,13 +381,13 @@ public final class ModelPackArchive
         return entries;
     }
 
-    private static ModelPackManifest manifest(ZipFile zip, ZipArchiveEntry entry) throws IOException
+    private static InputStreamReader manifestReader(ZipFile zip, ZipArchiveEntry entry) throws IOException
     {
         if (entry == null)
         {
             throw new ModelPackException(INVALID_MANIFEST, MANIFEST_PATH);
         }
-        if (entry.getSize() > MAX_MANIFEST)
+        if (entry.getSize() < 0 || entry.getSize() > MAX_MANIFEST)
         {
             throw new ModelPackException(LIMIT_EXCEEDED, MANIFEST_PATH);
         }
@@ -374,7 +395,7 @@ public final class ModelPackArchive
         copy(zip, entry, bytes);
         var decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT);
-        return ModelPackManifest.read(new InputStreamReader(new ByteArrayInputStream(bytes.toByteArray()), decoder));
+        return new InputStreamReader(new ByteArrayInputStream(bytes.toByteArray()), decoder);
     }
 
     private static List<FileEntry> files(Map<String, ZipArchiveEntry> entries)

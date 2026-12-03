@@ -72,14 +72,30 @@ final class UIFilmPackPreview extends UIOverlayPanel
         {
             FilmPackScan.Entry entry = this.uses.keySet().iterator().next();
             FilmPackAssets.Plugin plugin = entry.plugin();
-            IKey name = plugin == null ? label(entry) : key("plugin").format(plugin.name(), plugin.id());
+
+            if (plugin != null)
+            {
+                if (plugin.id().equals("minecraft"))
+                {
+                    return new Node(IKey.constant("Minecraft " + FilmPackMenus.minecraftVersion()), icon(entry), List.of());
+                }
+
+                List<String> modelIds = this.uses.keySet().stream()
+                    .filter(asset -> asset.kind() == FilmPackScan.Kind.MODEL)
+                    .map(FilmPackScan.Entry::name)
+                    .distinct()
+                    .toList();
+                IKey tooltip = modelIds.isEmpty() ? IKey.EMPTY : IKey.constant(String.join("\n", modelIds));
+                return new Node(IKey.constant(plugin.id()), icon(entry), List.of(), tooltip);
+            }
+
             List<String> details = new ArrayList<>();
             this.uses.forEach((asset, locations) ->
             {
                 details.add(label(asset).get());
                 details.addAll(locations);
             });
-            return new Node(name, icon(entry), List.of(), IKey.constant(String.join("\n", details)));
+            return new Node(label(entry), icon(entry), List.of(), IKey.constant(String.join("\n", details)));
         }
     }
 

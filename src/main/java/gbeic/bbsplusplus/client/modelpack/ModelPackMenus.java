@@ -4,15 +4,18 @@ import gbeic.bbsplusplus.BBSPlusPlusMod;
 import gbeic.bbsplusplus.client.ui.BbsDialogs;
 import gbeic.bbsplusplus.client.ui.PackSaveDialog;
 import gbeic.bbsplusplus.settings.CubedAddonState;
+import gbeic.bbsplusplus.ui.morphing.UIBBSPPFormList;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.forms.UIFormList;
+import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
+import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIFileDialogs;
 import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
@@ -20,6 +23,7 @@ import mchorse.bbs_mod.ui.utils.context.MenuIcon;
 import mchorse.bbs_mod.ui.utils.context.MenuVerb;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import net.minecraft.client.MinecraftClient;
+import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -110,6 +114,56 @@ public final class ModelPackMenus
             }
         }
         return true;
+    }
+
+    public static boolean importDroppedArchive(UIBaseMenu menu, String[] paths)
+    {
+        UIContext context = menu.context;
+        if (paths.length != 1 || !paths[0].toLowerCase(Locale.ROOT).endsWith(".zip")
+            || !CubedAddonState.isEnabled() || context.hasContextMenu())
+        {
+            return false;
+        }
+
+        var window = MinecraftClient.getInstance().getWindow();
+        double[] cursorX = new double[1];
+        double[] cursorY = new double[1];
+        /* GLFW reports the release position even when the game missed mouse motion during the drag. */
+        GLFW.glfwGetCursorPos(window.getHandle(), cursorX, cursorY);
+        int mouseX = (int) Math.floor(cursorX[0] * window.getScaledWidth() / window.getWidth());
+        int mouseY = (int) Math.floor(cursorY[0] * window.getScaledHeight() / window.getHeight());
+
+        UIElement layer = menu.getRoot();
+        for (UIOverlayPanel overlay : layer.getChildren(UIOverlayPanel.class))
+        {
+            if (overlay.isVisible())
+            {
+                layer = overlay;
+            }
+        }
+
+        List<UIFormList> lists = layer.getChildren(UIFormList.class);
+        for (int i = lists.size() - 1; i >= 0; i--)
+        {
+            UIFormList list = lists.get(i);
+            UIElement contents = list instanceof UIBBSPPFormList cubed ? cubed.contentArea : list.forms;
+            if (!contents.isVisible() || !contents.isEnabled() || !contents.area.isInside(mouseX, mouseY)
+                || !list.area.isInside(mouseX, mouseY) || !active(list, context))
+            {
+                continue;
+            }
+
+            Path path = Path.of(paths[0]).toAbsolutePath().normalize();
+            if (!ModelPackArchive.hasModelPackManifest(path))
+            {
+                return false;
+            }
+
+            importPreview(context, path, null, () -> active(list, context), null);
+            return true;
+        }
+
+        return false;
     }
 
     private static void pickArchive(UIFormList list, UIContext context)

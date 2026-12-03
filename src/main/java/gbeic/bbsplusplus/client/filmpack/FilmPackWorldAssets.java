@@ -97,7 +97,10 @@ public final class FilmPackWorldAssets implements ISourcePack
     public File getFile(Link link)
     {
         var source = this.assets;
-        return source == null ? null : source.getFile(link);
+        File file = source == null ? null : source.getFile(link);
+
+        /* BBS 2.7 stops at the first returned path, even if it does not exist. */
+        return file != null && file.exists() ? file : null;
     }
 
     @Override
