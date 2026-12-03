@@ -321,6 +321,7 @@ The enhancements use Mixin to reach upstream private members. To keep this maint
 - **One Mixin for equivalent injections**: when several mixins share the same target method and injection point they are merged into a single multi-target `@Mixin`, such as the reset-to-absolute reset shared by the model root transform, limb and anchor tracks, instead of duplicating the implementation per track
 - **Version adapters**: when the two sides differ only by a few renamed APIs or moved packages, the shared source calls a small version-side adapter (camera matrices, render-event registration, the icon matrix, GameMode access) instead of branching on the version inside the shared layer
 - **Separate build targets**. Shared code lives in `src/main/java`. Gradle selects `src/main/java-1.20.x` or `src/main/java-1.21.11` by Minecraft version, selects `src/main/java-bbs27` or `src/main/java-bbs28` by BBS version, and filters the Mixin registrations accordingly.
+- **Release resources.** Mod Menu and the BBS Plugins Menu use the 256 × 256 Cubed icon bundled in the JAR. The repository retains the 720 × 720 source icon. Item Spray, AAA Particle, and Additive icons use lossless compression. The English and Simplified Chinese translation tables use compact UTF-8 JSON.
 - **Compatibility check**: `scripts/check-class-diff.ps1` compares the 1.20.1 and 1.21.11 artifacts and records, in an allowlist, every class that exists in only one of them. Only an unregistered missing class counts as a regression
 
 ## Support and Credits
@@ -349,6 +350,7 @@ Scan the author’s reward code with WeChat. Select an image to view it at full 
 
 #### 3.7 (Model presets and background auto-save)
 
+- Reduced the size of release JARs with a 256 × 256 mod icon, lossless compression for the Item Spray, AAA Particle, and Additive icons, and compact translation tables. The Minecraft 1.21.11 JAR omits the empty IRLite and VFX Mixin configurations and their dedicated plugin classes.
 - Added [film pack export](#film-selection-and-statistics-preview) to the native BBS and Cubed film libraries. Select films across folders, name the pack, and export the films with their local assets. A world snapshot and separate model and particle packs are selected by default when available. The resource preview shows plugin IDs and lists the models used from each plugin on hover. The Minecraft row shows the game version and has no tooltip.
 - Fixed model pack export from imported worlds when a model is available only in BBS’s global assets folder.
 - Fixed film pack exports interrupted by Voxy cache updates during world shutdown. World snapshots skip the `voxy/` directory at the root of the save.
@@ -363,7 +365,7 @@ Scan the author’s reward code with WeChat. Select an image to view it at full 
 - Updated film library and particle folder navigation for BBS 2.8 and adapted UV transforms, texture grading, and Morph to the new model renderer. World films still honor the shader curves toggle.
 - Connected Premiere export to the BBS 2.8 recording completion callback and kept the XML, SRT, and separate audio export settings.
 - Added an IntelliJ IDEA configuration for the BBS 2.8 client. A separate Gradle project cache prevents missing-class crashes when entering a single-player world after switching BBS builds.
-- Added a BBS Plugins Menu sponsorship page in English and Simplified Chinese with the current maintainer’s Afdian and Bilibili links and credits for previous authors. The mod bundles labeled WeChat reward codes for Gbeic and 一阵泠风, shown as two columns at the bottom of the sponsor page. Reduced the header icon’s file size by about 49% while keeping its 720 × 720 resolution.
+- Added a BBS Plugins Menu sponsorship page in English and Simplified Chinese with the current maintainer’s Afdian and Bilibili links and credits for previous authors. The mod bundles labeled WeChat reward codes for Gbeic and 一阵泠风, shown as two columns at the bottom of the sponsor page. The repository retains the compressed 720 × 720 source icon, about 49% smaller than the original.
 
 #### 3.6.9 (Fix the injection conflict with BBS-POV + configurable transform steps + animation baking performance)
 * **Resampled-action guard works again**: BBS-POV 1.0.1 redirects the `ActionClip.applyClient` call in `Replay#applyClientActions`, and a call site allows only one `@Redirect`, so the injection this mod had placed there was skipped silently and the guard against irreversible actions during resampled replay time stopped applying — no error, no crash. The guard now injects into `ActionClip#applyClient` itself so both mods take effect, and `require` is raised from `0` to `1` so a signature change fails at startup

@@ -259,6 +259,8 @@ if (targetMc == "1.21.11") {
         "gbeic/bbsplusplus/client/screen/ModelTextureGradeShader.java",
         "gbeic/bbsplusplus/client/screen/VanillaParticleGradeContext.java",
         "gbeic/bbsplusplus/compat/vfx/VfxCoreShaderRegistrationGuard.java",
+        "gbeic/bbsplusplus/compat/vfx/VfxMixinPlugin.java",
+        "gbeic/bbsplusplus/compat/irlite/IRLiteMixinPlugin.java",
         // 引用被排除类的下游文件（BBSEffectLoader 依赖尚未移植的 AAAParticleFormRenderer）
         "gbeic/bbsplusplus/client/renderer/BBSEffectLoader.java",
         "gbeic/bbsplusplus/client/screen/TextureGradeRenderContext.java",
@@ -346,7 +348,9 @@ def outlineAwSource = layout.projectDirectory.file(targetMc == "1.21.11"
         : "gradle/outline-empty.accesswidener")
 
 // ---- 模组元数据与版本专属资源 ----
-def mixin12111Config = "bbsplusplus-12111.mixins.json"
+def excludedMixinConfigs = targetMc == "1.21.11"
+        ? ["bbsplusplus-irlite.mixins.json", "bbsplusplus-vfx.mixins.json"]
+        : ["bbsplusplus-12111.mixins.json"]
 def modelGradients = ["model_grade.vsh", "model_grade.fsh", "model_glint.vsh", "model_glint.fsh"]
 def shaderOverrides = fileTree("src/main/resources-shared/shaders-1.21.11")
 def modMetadata = [
@@ -377,10 +381,17 @@ def writeJson = { File output, Object value ->
     output.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(value)) + "\n", "UTF-8")
 }
 
+sourceSets.main.resources.exclude "icon.png"
+
 processResources {
     inputs.properties(modMetadata)
     inputs.property("targetMc", targetMc)
     inputs.property("excludedMixinClasses", excludedMixinClasses)
+    exclude excludedMixinConfigs
+
+    from("src/main/resources-shared/release-icon.png") {
+        rename { "icon.png" }
+    }
     filesMatching("fabric.mod.json") {
         expand(modMetadata)
     }
@@ -396,7 +407,6 @@ processResources {
         // 1.21.11 使用 BBSFS 的拾取 shader 和矩阵 UBO，Cubed 的 UV 变换在 CPU 顶点路径完成。
         exclude "assets/bbs/shaders/core/picker_models.json", "assets/bbs/shaders/core/picker_models.vsh"
     } else {
-        exclude mixin12111Config
         exclude modelGradients.collect { "assets/bbsplusplus/shaders/core/${it}".toString() }
     }
 
@@ -430,11 +440,16 @@ processResources {
             }
         }
 
-        if (targetMc != "1.21.11") {
-            File metadataFile = new File(output, "fabric.mod.json")
-            def metadata = parser.parse(metadataFile, "UTF-8")
-            metadata.mixins.remove(mixin12111Config)
-            writeJson(metadataFile, metadata)
+        File metadataFile = new File(output, "fabric.mod.json")
+        def metadata = parser.parse(metadataFile, "UTF-8")
+        metadata.mixins.removeAll(excludedMixinConfigs)
+        writeJson(metadataFile, metadata)
+
+        def languageJson = new groovy.json.JsonGenerator.Options().disableUnicodeEscaping().build()
+        ["en_us", "zh_cn"].each { locale ->
+            File languageFile = new File(output, "assets/bbspp/strings/${locale}.json")
+            def translations = parser.parse(languageFile, "UTF-8")
+            languageFile.setText(languageJson.toJson(translations) + "\n", "UTF-8")
         }
     }
 }
