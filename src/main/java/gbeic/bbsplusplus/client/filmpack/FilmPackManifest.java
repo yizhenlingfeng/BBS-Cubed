@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import gbeic.bbsplusplus.client.modelpack.ModelPackManifest;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -16,6 +17,9 @@ record FilmPackManifest(String minecraftVersion, String bbsVersion, FilmPackScan
 {
     static final String FORMAT = "bbs-film-pack";
     static final int VERSION = 1;
+    static final int STRUCTURE_VERSION = 2;
+    static final String STRUCTURE_TYPE = "world_structure";
+    static final String STRUCTURES_PATH = "content/structures/";
     static final String PATH = ModelPackManifest.MANIFEST_PATH;
     static final String FILMS_PATH = "content/films/";
     static final String ASSETS_PATH = "content/assets/";
@@ -27,11 +31,16 @@ record FilmPackManifest(String minecraftVersion, String bbsVersion, FilmPackScan
         return FILMS_PATH + source + "/" + name + ".dat";
     }
 
-    byte[] encode()
+    String structurePath(String target)
+    {
+        return (this.snapshot == null ? STRUCTURES_PATH : this.snapshot.prefix()) + target;
+    }
+
+    byte[] encode() throws IOException
     {
         JsonObject root = new JsonObject();
         root.addProperty("format", FORMAT);
-        root.addProperty("version", VERSION);
+        root.addProperty("version", this.report.worldStructures().isEmpty() ? VERSION : STRUCTURE_VERSION);
         root.addProperty("minecraftVersion", this.minecraftVersion);
         root.addProperty("bbsVersion", this.bbsVersion);
         FilmPackWorld.Binding binding = this.snapshot == null ? null : this.snapshot.binding();
@@ -84,23 +93,31 @@ record FilmPackManifest(String minecraftVersion, String bbsVersion, FilmPackScan
             asset.addProperty("size", file.stamp().size());
             entries.add(asset);
         });
-        JsonArray modelDependencies = new JsonArray();
-        this.report.modelFiles().forEach((model, files) ->
+        this.report.worldStructures().forEach((target, file) ->
         {
+            JsonObject structure = item(STRUCTURE_TYPE, file.id());
+            structure.addProperty("path", this.structurePath(target));
+            structure.addProperty("size", file.stamp().size());
+            entries.add(structure);
+        });
+        JsonArray modelDependencies = new JsonArray();
+        for (var modelGroup : this.report.modelFiles().entrySet())
+        {
+            FilmPackScan.Entry model = modelGroup.getKey();
             if (this.report.localModels().contains(model.name()))
             {
                 entries.add(this.reference(model, assetPaths));
             }
             JsonObject modelEntry = this.reference(model, assetPaths);
             JsonArray children = new JsonArray();
-            for (FilmPackScan.Entry file : files)
+            for (FilmPackScan.Entry file : modelGroup.getValue())
             {
                 children.add(this.reference(file, assetPaths));
                 classify(file, external, missing);
             }
             modelEntry.add("dependencies", children);
             modelDependencies.add(modelEntry);
-        });
+        }
         if (this.snapshot != null)
         {
             JsonObject world = item("world", binding.name());
@@ -128,7 +145,7 @@ record FilmPackManifest(String minecraftVersion, String bbsVersion, FilmPackScan
         return object;
     }
 
-    private JsonObject reference(FilmPackScan.Entry entry, Map<String, String> assetPaths)
+    private JsonObject reference(FilmPackScan.Entry entry, Map<String, String> assetPaths) throws IOException
     {
         String type = switch (entry.kind())
         {
@@ -136,6 +153,7 @@ record FilmPackManifest(String minecraftVersion, String bbsVersion, FilmPackScan
             case MODEL -> "model";
             case PARTICLE -> "particle";
             case FILE -> "asset";
+            case WORLD_STRUCTURE -> STRUCTURE_TYPE;
             case EXTERNAL -> "external";
             case MISSING -> "missing";
         };
@@ -156,6 +174,10 @@ record FilmPackManifest(String minecraftVersion, String bbsVersion, FilmPackScan
         {
             result.addProperty("path", assetPaths.get(entry.name()));
         }
+        else if (entry.kind() == FilmPackScan.Kind.WORLD_STRUCTURE)
+        {
+            result.addProperty("path", this.structurePath(FilmPackStructures.generatedPath(entry.name())));
+        }
         if (entry.plugin() != null)
         {
             result.addProperty("pluginId", entry.plugin().id());
@@ -168,10 +190,13 @@ record FilmPackManifest(String minecraftVersion, String bbsVersion, FilmPackScan
         return result;
     }
 
-    private JsonArray references(Set<FilmPackScan.Entry> entries, Map<String, String> assetPaths)
+    private JsonArray references(Set<FilmPackScan.Entry> entries, Map<String, String> assetPaths) throws IOException
     {
         JsonArray list = new JsonArray();
-        entries.forEach(entry -> list.add(this.reference(entry, assetPaths)));
+        for (FilmPackScan.Entry entry : entries)
+        {
+            list.add(this.reference(entry, assetPaths));
+        }
         return list;
     }
 

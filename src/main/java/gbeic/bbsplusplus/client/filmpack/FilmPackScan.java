@@ -36,7 +36,7 @@ import static gbeic.bbsplusplus.client.modelpack.ModelPackManifest.MODELS_PATH;
 
 final class FilmPackScan
 {
-    enum Kind { FILM, MODEL, PARTICLE, FILE, EXTERNAL, MISSING }
+    enum Kind { FILM, MODEL, PARTICLE, FILE, WORLD_STRUCTURE, EXTERNAL, MISSING }
 
     record Entry(Kind kind, String name, long bytes, String reason, FilmPackAssets.Plugin plugin) {}
     record Use(Entry entry, String location) {}
@@ -52,9 +52,10 @@ final class FilmPackScan
     }
 
     record AssetFile(Path path, Stamp stamp, Link link) {}
+    record WorldStructure(String id, Path path, Stamp stamp) {}
 
     record Report(List<Film> films, Map<Entry, Set<Entry>> modelFiles, Map<String, AssetFile> assetFiles,
-        Set<String> localModels, List<String> particles, long bytes)
+        Map<String, WorldStructure> worldStructures, Set<String> localModels, List<String> particles, long bytes)
     {
         int selected()
         {
@@ -84,19 +85,23 @@ final class FilmPackScan
     private final AssetProvider provider;
     private final FilmPackAssets sourcePacks;
     private final String world;
+    private final Path generated;
     private final Map<String, Entry> filmEntries = new LinkedHashMap<>();
     private final Map<String, Entry> models = new HashMap<>();
     private final Map<String, Entry> particles = new LinkedHashMap<>();
     private final Map<Link, Entry> assets = new HashMap<>();
     private final Map<String, AssetFile> files = new LinkedHashMap<>();
+    private final Map<String, Entry> structures = new HashMap<>();
+    private final Map<String, WorldStructure> worldStructures = new LinkedHashMap<>();
     private final Map<Entry, Set<Entry>> modelFiles = new LinkedHashMap<>();
     private final Set<String> localModels = new LinkedHashSet<>();
 
-    FilmPackScan(AssetProvider provider, String world)
+    FilmPackScan(AssetProvider provider, String world, Path generated)
     {
         this.provider = provider;
         this.sourcePacks = new FilmPackAssets(provider);
         this.world = world;
+        this.generated = generated;
     }
 
     Report scan(List<String> selection, Source source) throws IOException, InterruptedException
@@ -172,11 +177,13 @@ final class FilmPackScan
                 film.getValue(), FilmPackContents.read(film.getValue())));
         }
         long bytes = result.stream().mapToLong(film -> film.entry().bytes()).sum()
-            + this.files.values().stream().mapToLong(file -> file.stamp().size()).sum();
+            + this.files.values().stream().mapToLong(file -> file.stamp().size()).sum()
+            + this.worldStructures.values().stream().mapToLong(file -> file.stamp().size()).sum();
         List<String> exportableParticles = this.particles.values().stream()
             .filter(entry -> entry.kind() == Kind.PARTICLE).map(Entry::name).toList();
         return new Report(List.copyOf(result), Collections.unmodifiableMap(this.modelFiles),
-            Collections.unmodifiableMap(this.files), Collections.unmodifiableSet(this.localModels), exportableParticles, bytes);
+            Collections.unmodifiableMap(this.files), Collections.unmodifiableMap(this.worldStructures),
+            Collections.unmodifiableSet(this.localModels), exportableParticles, bytes);
     }
 
     private Entry resolve(FilmPackReferences.Reference ref)
@@ -188,6 +195,7 @@ final class FilmPackScan
             case MODEL -> this.models.computeIfAbsent(ref.name(), this::scanModel);
             case PARTICLE -> this.particles.computeIfAbsent(ref.name(), FilmPackScan::scanParticle);
             case ASSET -> this.assets.computeIfAbsent(ref.link(), this::scanAsset);
+            case STRUCTURE -> this.structures.computeIfAbsent(ref.name(), this::scanStructure);
             case REGISTRY -> new Entry(Kind.EXTERNAL, ref.name(), 0, "registry", this.sourcePacks.registryOwner(ref.name()));
             case INVALID -> issue(Kind.MISSING, ref.name(), "unresolved");
         };
@@ -311,6 +319,43 @@ final class FilmPackScan
         catch (IOException | RuntimeException exception)
         {
             return issue(Kind.MISSING, link.toString(), "asset_unreadable");
+        }
+    }
+
+    private Entry scanStructure(String id)
+    {
+        try
+        {
+            Link asset = FilmPackStructures.asset(id);
+            if (asset != null)
+            {
+                return this.assets.computeIfAbsent(asset, this::scanAsset);
+            }
+
+            String target = FilmPackStructures.generatedPath(id);
+            if (this.generated == null)
+            {
+                return issue(Kind.EXTERNAL, id, "structure_world_unavailable");
+            }
+
+            WorldStructure structure = this.worldStructures.get(target);
+            if (structure == null)
+            {
+                Path path = this.generated.resolve(target.substring(FilmPackStructures.GENERATED.length()));
+                Stamp stamp = Stamp.read(path);
+                if (stamp == null)
+                {
+                    return issue(Kind.MISSING, id, "structure_missing");
+                }
+                structure = new WorldStructure(id, path, stamp);
+                this.worldStructures.put(target, structure);
+            }
+
+            return new Entry(Kind.WORLD_STRUCTURE, id, structure.stamp().size(), "", null);
+        }
+        catch (IOException | RuntimeException exception)
+        {
+            return issue(Kind.MISSING, id, "structure_unreadable");
         }
     }
 

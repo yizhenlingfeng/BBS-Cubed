@@ -333,7 +333,7 @@ final class UIFilmPackPreview extends UIOverlayPanel
             case FILM -> Icons.FILM;
             case MODEL -> Icons.FOLDER;
             case PARTICLE -> Icons.MATERIAL;
-            case FILE -> Icons.FILE;
+            case FILE, WORLD_STRUCTURE -> Icons.FILE;
             case EXTERNAL -> Icons.LINK;
             case MISSING -> Icons.CLOSE;
         };

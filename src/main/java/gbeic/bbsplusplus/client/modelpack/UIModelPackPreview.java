@@ -224,6 +224,12 @@ final class UIModelPackPreview extends UIElement
         this.rebuild(null);
     }
 
+    private void toggleModel(String id)
+    {
+        this.selection.select(id, !this.selection.selected(id));
+        this.rebuild(null);
+    }
+
     private void show(Tab tab, String focus)
     {
         if (this.busy)
@@ -283,9 +289,8 @@ final class UIModelPackPreview extends UIElement
         {
             this.summary.label = key("working");
         }
-        boolean showToggle = this.importing && this.tab == Tab.MODELS;
-        this.toggleAll.setVisible(showToggle);
-        this.toggleAll.setEnabled(showToggle && !this.busy && this.selection.hasSelectableModels());
+        this.toggleAll.setVisible(this.importing);
+        this.toggleAll.setEnabled(this.importing && !this.busy && this.selection.hasSelectableModels());
         this.filename.setEnabled(!this.importing && !this.busy);
     }
 
@@ -317,11 +322,7 @@ final class UIModelPackPreview extends UIElement
         }
         String nested = !this.importing && !model.isBuiltIn() && !this.originalKeys.contains(id)
             ? " · " + key("nested").get() : "";
-        Runnable toggle = this.importing && conflict == null ? () ->
-        {
-            this.selection.select(id, !this.selection.selected(id));
-            this.rebuild(null);
-        } : null;
+        Runnable toggle = this.importing && conflict == null ? () -> this.toggleModel(id) : null;
         row(lines, name(id) + nested, new Row(id, depth, Icons.BLOCK, mark, null, toggle));
         if (conflict != null)
         {
@@ -494,9 +495,29 @@ final class UIModelPackPreview extends UIElement
         return model.isBuiltIn() && conflict != null && conflict.kind().reusable();
     }
 
-    private void memberRow(List<Label<Row>> lines, String key, String title, boolean included, int depth)
+    private void memberRow(List<Label<Row>> lines, String modelKey, String title, boolean included, int depth)
     {
-        row(lines, title, new Row(null, depth, Icons.LINK, Mark.checked(included), null, () -> this.show(Tab.MODELS, key)));
+        Mark mark = Mark.checked(included);
+        Runnable action;
+        if (this.importing)
+        {
+            var conflict = this.selection.conflicts().get(modelKey);
+            action = null;
+            if (conflict == null)
+            {
+                mark = Mark.checked(this.selection.selected(modelKey));
+                action = () -> this.toggleModel(modelKey);
+            }
+            else if (!conflict.kind().reusable())
+            {
+                mark = Mark.LOCKED;
+            }
+        }
+        else
+        {
+            action = () -> this.show(Tab.MODELS, modelKey);
+        }
+        row(lines, title, new Row(null, depth, Icons.LINK, mark, null, action));
     }
 
     private void expansion(List<Label<Row>> lines, String id, String label, int depth, Icon icon)

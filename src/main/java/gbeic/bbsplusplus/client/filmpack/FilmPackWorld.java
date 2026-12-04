@@ -184,7 +184,7 @@ record FilmPackWorld(Path root, String name)
         return false;
     }
 
-    private UUID bind() throws IOException
+    UUID bind() throws IOException
     {
         Path path = this.root.resolve(ID_PATH);
         Path folder = path.getParent();

@@ -9,13 +9,17 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 record FilmPackImportTarget(String directory, String name, FilmPackScan.Stamp levelStamp, UUID worldId)
 {
+    record Result(int imported, int skipped) {}
+
     static List<FilmPackImportTarget> list(LevelStorage storage) throws Exception
     {
         if (Files.notExists(storage.getSavesDirectory())) return List.of();
@@ -76,7 +80,7 @@ record FilmPackImportTarget(String directory, String name, FilmPackScan.Stamp le
         return root;
     }
 
-    void install(LevelStorage storage, FilmPackImport.Staged staged) throws Exception
+    Result install(LevelStorage storage, FilmPackImport.Staged staged) throws Exception
     {
         this.verify(worldDirectory(staged.saves(), this.directory));
         try (var session = storage.createSession(this.directory))
@@ -87,7 +91,47 @@ record FilmPackImportTarget(String directory, String name, FilmPackScan.Stamp le
                 throw new FilmPackScan.Problem("import_target_changed", this.name);
             }
             this.verify(root);
-            publish(staged.world(), root);
+            Set<Path> skipped = new HashSet<>();
+            int imported = 0;
+            for (String path : staged.filmTargets())
+            {
+                FilmPackArchive.checkInterrupted();
+                Path relative = Path.of(path);
+                requireSafeParents(root, relative.getParent());
+                Path existing = root.resolve(relative);
+                if (Files.notExists(existing, LinkOption.NOFOLLOW_LINKS))
+                {
+                    imported++;
+                }
+                else if (Files.isRegularFile(existing, LinkOption.NOFOLLOW_LINKS) && existing.toRealPath().equals(existing))
+                {
+                    skipped.add(relative);
+                }
+                else
+                {
+                    throw new FilmPackScan.Problem("path_conflict", path);
+                }
+            }
+            Result result = new Result(imported, skipped.size());
+            if (imported == 0) return result;
+
+            if (Files.isDirectory(staged.world().resolve(FilmPackWorld.ASSETS_PATH)))
+            {
+                Path marker = Path.of(FilmPackWorld.ID_PATH);
+                requireSafeParents(root, marker.getParent());
+                Path existing = root.resolve(marker);
+                if (Files.notExists(existing, LinkOption.NOFOLLOW_LINKS))
+                {
+                    // BBS 2.7 enables the local assets directory only in a Cubed world.
+                    new FilmPackWorld(staged.world(), this.name).bind();
+                }
+                else if (readWorldId(root) == null)
+                {
+                    throw new FilmPackScan.Problem("path_conflict", FilmPackWorld.ID_PATH);
+                }
+            }
+            publish(staged.world(), root, skipped);
+            return result;
         }
     }
 
@@ -99,7 +143,7 @@ record FilmPackImportTarget(String directory, String name, FilmPackScan.Stamp le
         }
     }
 
-    private static void publish(Path staged, Path root) throws IOException, InterruptedException
+    private static void publish(Path staged, Path root, Set<Path> skipped) throws IOException, InterruptedException
     {
         var additions = new LinkedHashMap<Path, Path>();
         try (var files = Files.walk(staged))
@@ -109,6 +153,7 @@ record FilmPackImportTarget(String directory, String name, FilmPackScan.Stamp le
                 FilmPackArchive.checkInterrupted();
                 if (!Files.isRegularFile(source)) continue;
                 Path relative = staged.relativize(source);
+                if (skipped.contains(relative)) continue;
                 Path target = root.resolve(relative);
                 requireSafeParents(root, relative.getParent());
                 if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))

@@ -9,11 +9,18 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
+import mchorse.bbs_mod.ui.framework.elements.input.list.UILabelList;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIList;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIConfirmOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
+import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
+import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
+import mchorse.bbs_mod.ui.utils.Label;
 import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.colors.Colors;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.world.level.storage.LevelStorage;
 
@@ -23,6 +30,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -33,6 +41,40 @@ public final class FilmPackImportMenus
 {
     private FilmPackImportMenus()
     {}
+
+    public record ArchiveType(IKey label, int rowColor)
+    {
+        private ArchiveType(String labelKey, int rowColor)
+        {
+            this(L10n.lang("bbspp.ui.title_import." + labelKey), rowColor);
+        }
+    }
+
+    public static void identifyArchive(Path archive, Consumer<ArchiveType> show)
+    {
+        MinecraftClient client = MinecraftClient.getInstance();
+        FilmPackMenus.WORKER.execute(() ->
+        {
+            try
+            {
+                FilmPackImport.Format format = FilmPackImport.inspectFormat(archive);
+                client.execute(() -> show.accept(switch (format)
+                {
+                    case FILM -> new ArchiveType("type_film", Colors.BLUE);
+                    case MODEL -> new ArchiveType("type_model", Colors.GREEN);
+                    case PARTICLE -> new ArchiveType("type_particle", Colors.ORANGE);
+                }));
+            }
+            catch (InterruptedException exception)
+            {
+                Thread.currentThread().interrupt();
+            }
+            catch (IOException exception)
+            {
+                client.execute(() -> show.accept(new ArchiveType("type_unknown", 0)));
+            }
+        });
+    }
 
     public static void previewArchive(UIContext context, Path archive, BooleanSupplier active,
         Consumer<UIElement> show, Consumer<Boolean> setBusy)
@@ -103,20 +145,21 @@ public final class FilmPackImportMenus
     }
 
     private static void install(Path archive, FilmPackImport.Inspection inspection, LevelStorage storage,
-        FilmPackImportTarget target, Consumer<IKey> success, Consumer<IKey> failure)
+        FilmPackImportTarget target, Set<String> films, Consumer<IKey> success, Consumer<IKey> failure)
     {
         submit(archive, () ->
         {
-            var staged = target == null ? FilmPackImport.stage(archive, inspection, storage)
-                : FilmPackImport.stageFilms(archive, inspection, storage);
+            var staged = target == null ? FilmPackImport.stage(archive, inspection, storage, films)
+                : FilmPackImport.stageFilms(archive, inspection, storage, films);
             try
             {
                 if (target == null)
                 {
                     return key("import_success").format(staged.publish().getFileName());
                 }
-                target.install(storage, staged);
-                return key("import_films_success").format(target.name());
+                var result = target.install(storage, staged);
+                return result.skipped() == 0 ? key("import_films_success").format(target.name())
+                    : key("import_films_skipped").format(target.name(), result.imported(), result.skipped());
             }
             finally
             {
@@ -266,10 +309,11 @@ public final class FilmPackImportMenus
             {
                 if (!this.active.getAsBoolean()) return;
                 var binding = inspection.manifest().binding();
+                Set<String> films = inspection.filmEntries();
                 var matching = binding == null ? worlds : worlds.stream().filter(world -> binding.id().equals(world.worldId())).toList();
                 if (binding != null && matching.size() < 2)
                 {
-                    install(archive, inspection, this.storage, matching.isEmpty() ? null : matching.get(0), success, failure);
+                    install(archive, inspection, this.storage, matching.isEmpty() ? null : matching.get(0), films, success, failure);
                 }
                 else if (matching.isEmpty())
                 {
@@ -280,7 +324,7 @@ public final class FilmPackImportMenus
                     pickWorld(this.context, key("import_batch_target").format(archive.getFileName()), matching,
                         hasCompatibleSnapshot(inspection.manifest()), target ->
                         {
-                            if (this.active.getAsBoolean()) install(archive, inspection, this.storage, target, success, failure);
+                            if (this.active.getAsBoolean()) install(archive, inspection, this.storage, target, films, success, failure);
                         }, () -> failure.accept(key("import_target_cancelled")));
                 }
             }, failure);
@@ -325,7 +369,12 @@ public final class FilmPackImportMenus
         private final Consumer<Boolean> setBusy;
         private final UIButton install;
         private final UIButton chooseWorld;
+        private final UIIcon toggleAll;
+        private final UILabel summary;
+        private final Set<String> films;
+        private final Set<String> selected;
         private final boolean hasCompatibleSnapshot;
+        private boolean busy;
 
         Preview(UIContext context, Path archive, FilmPackImport.Inspection inspection, BooleanSupplier active,
             Consumer<UIElement> show, Consumer<Boolean> setBusy)
@@ -338,49 +387,90 @@ public final class FilmPackImportMenus
             this.setBusy = setBusy;
 
             var manifest = inspection.manifest();
-            var selected = new HashSet<>(manifest.selected());
-            var rows = new ArrayList<String>();
-            int films = 0;
+            this.films = inspection.filmEntries();
+            this.selected = new HashSet<>(this.films);
+            var primary = new HashSet<>(manifest.selected());
+            List<Label<String>> rows = new ArrayList<>();
             for (var entry : manifest.files().entrySet())
             {
                 String target = entry.getValue().target();
-                if (target != null && target.startsWith(FilmPackWorld.FILMS_PATH))
+                if (target == null) continue;
+                if (this.films.contains(entry.getKey()))
                 {
                     String name = target.substring(FilmPackWorld.FILMS_PATH.length(), target.length() - ".dat".length());
-                    rows.add(key(selected.contains(entry.getKey()) ? "import_selected" : "import_related").format(name).get());
-                    films++;
+                    IKey label = key(primary.contains(entry.getKey()) ? "import_selected" : "import_related").format(name);
+                    rows.add(new Label<>(label, entry.getKey()));
+                }
+                else if (target.startsWith(FilmPackStructures.GENERATED))
+                {
+                    rows.add(new Label<>(key("import_structure").format(target), null));
+                }
+                else if (target.startsWith(FilmPackWorld.ASSETS_PATH))
+                {
+                    String asset = target.substring(FilmPackWorld.ASSETS_PATH.length());
+                    if (!asset.startsWith("models/")) rows.add(new Label<>(key("import_asset").format(asset), null));
                 }
             }
             for (var notice : manifest.notices())
             {
-                rows.add(key(notice.key()).format(notice.detail()).get());
+                rows.add(new Label<>(key(notice.key()).format(notice.detail()), null));
             }
             this.addLabel(manifest.binding() == null ? key("import_films_only") : key("import_world").format(manifest.binding().name()), 1);
             this.addLabel(key("import_baseline").format(manifest.minecraftVersion(), manifest.bbsVersion()), 15);
-            this.addLabel(key("import_counts").format(selected.size(), films - selected.size(), manifest.worldFiles()), 29);
-            UIStringList details = new UIStringList(null);
+            this.summary = this.addLabel(IKey.EMPTY, 29);
+            this.summary.w(1F, -24);
+            this.toggleAll = new UIIcon(Icons.SQUARE, ignored -> this.toggleAllFilms());
+            this.toggleAll.relative(this).x(1F, -20).y(25).wh(20, 20);
+            Rows details = new Rows();
             details.background();
             details.scroll.cancelScrollEdge = true;
             details.relative(this).xy(0, 45).w(1F).h(1F, -71);
             details.setList(rows);
             this.hasCompatibleSnapshot = hasCompatibleSnapshot(manifest);
-            this.install = new UIButton(key("import_install"), ignored -> this.confirm());
+            this.install = new UIButton(key("import_install"), ignored -> this.confirm(Set.copyOf(this.selected)));
             this.install.relative(this).x(0).y(1F, -20).w(0.5F, -3).h(20);
-            this.install.setEnabled(this.hasCompatibleSnapshot);
             this.install.tooltip(manifest.binding() == null ? key("import_no_world") : this.hasCompatibleSnapshot
                 ? key("import_install_hint") : key("import_world_version").format(manifest.dataVersion()));
             this.chooseWorld = new UIButton(key("import_choose_world"), ignored -> this.chooseWorld());
             this.chooseWorld.relative(this).x(0.5F, 3).y(1F, -20).w(0.5F, -3).h(20);
             this.chooseWorld.tooltip(key("import_choose_world_hint"));
-            this.add(details, this.install, this.chooseWorld);
+            this.add(details, this.toggleAll, this.install, this.chooseWorld);
+            this.updateSelection();
         }
 
-        private void addLabel(IKey message, int y)
+        private UILabel addLabel(IKey message, int y)
         {
             var label = UI.label(message);
             label.relative(this).xy(0, y).w(1F).h(14);
-            label.tooltip(message);
+            label.tooltip(() -> label.label.get());
             this.add(label);
+            return label;
+        }
+
+        private void toggleAllFilms()
+        {
+            if (this.selected.size() == this.films.size())
+            {
+                this.selected.clear();
+            }
+            else
+            {
+                this.selected.addAll(this.films);
+            }
+            this.updateSelection();
+        }
+
+        private void updateSelection()
+        {
+            this.summary.label = key("import_counts").format(this.selected.size(), this.films.size(),
+                this.inspection.manifest().worldFiles());
+            boolean allSelected = this.selected.size() == this.films.size();
+            this.toggleAll.both(allSelected ? Icons.CHECKMARK : Icons.SQUARE);
+            this.toggleAll.tooltip(key(allSelected ? "import_clear" : "import_all"));
+            this.toggleAll.setEnabled(!this.busy);
+            boolean canInstall = !this.busy && !this.selected.isEmpty();
+            this.install.setEnabled(canInstall && this.hasCompatibleSnapshot);
+            this.chooseWorld.setEnabled(canInstall);
         }
 
         private boolean isOpen()
@@ -388,20 +478,21 @@ public final class FilmPackImportMenus
             return this.active.getAsBoolean() && this.hasParent();
         }
 
-        private void confirm()
+        private void confirm(Set<String> films)
         {
-            if (!this.isOpen() || !this.hasCompatibleSnapshot) return;
+            if (!this.isOpen() || this.busy || films.isEmpty() || !this.hasCompatibleSnapshot) return;
             var confirmation = new UIConfirmOverlayPanel(key("import_install"),
-                key("import_confirm").format(this.inspection.manifest().binding().name()), confirmed ->
+                key("import_confirm").format(this.inspection.manifest().binding().name(), films.size()), confirmed ->
                 {
-                    if (confirmed && this.isOpen()) this.start(null);
+                    if (confirmed) this.start(null, films);
                 });
             BbsDialogs.openOverlay(this.context, confirmation, Math.min(300, this.context.menu.width - 28), 0.32F);
         }
 
         private void chooseWorld()
         {
-            if (!this.isOpen()) return;
+            if (!this.isOpen() || this.busy || this.selected.isEmpty()) return;
+            Set<String> films = Set.copyOf(this.selected);
             this.busy(true);
             var storage = MinecraftClient.getInstance().getLevelStorage();
             submit(this.archive, () -> FilmPackImportTarget.list(storage), worlds ->
@@ -410,18 +501,18 @@ public final class FilmPackImportMenus
                 this.busy(false);
                 pickWorld(this.context, key("import_choose_title"), worlds, this.hasCompatibleSnapshot, target ->
                 {
-                    if (!this.isOpen()) return;
-                    if (target == null) this.confirm();
-                    else this.start(target);
+                    if (target == null) this.confirm(films);
+                    else this.start(target, films);
                 }, () -> {});
             }, this::failed);
         }
 
-        private void start(FilmPackImportTarget target)
+        private void start(FilmPackImportTarget target, Set<String> films)
         {
+            if (!this.isOpen() || this.busy) return;
             this.busy(true);
             var storage = MinecraftClient.getInstance().getLevelStorage();
-            install(this.archive, this.inspection, storage, target, message ->
+            install(this.archive, this.inspection, storage, target, films, message ->
             {
                 if (!this.isOpen()) return;
                 this.busy(false);
@@ -440,9 +531,45 @@ public final class FilmPackImportMenus
 
         private void busy(boolean value)
         {
-            this.install.setEnabled(!value && this.hasCompatibleSnapshot);
-            this.chooseWorld.setEnabled(!value);
+            this.busy = value;
+            this.updateSelection();
             this.setBusy.accept(value);
+        }
+
+        private final class Rows extends UILabelList<String>
+        {
+            Rows()
+            {
+                super(null);
+                this.callback = labels ->
+                {
+                    if (!busy && !labels.isEmpty() && labels.get(0).value != null)
+                    {
+                        String film = labels.get(0).value;
+                        if (!selected.remove(film)) selected.add(film);
+                        updateSelection();
+                    }
+                    this.deselect();
+                };
+            }
+
+            @Override
+            protected void renderElementPart(UIContext context, Label<String> element, int index, int x, int y,
+                boolean hover, boolean current)
+            {
+                if (element.value == null)
+                {
+                    super.renderElementPart(context, element, index, x, y, hover, current);
+                    return;
+                }
+                boolean checked = selected.contains(element.value);
+                boolean lit = hover || current;
+                int left = x + this.rowContentX(element);
+                int textY = y + (this.rowHeight() - context.batcher.getFont().getHeight()) / 2;
+                context.batcher.icon(checked ? Icons.CHECKMARK : Icons.SQUARE,
+                    checked ? Colors.A100 | Colors.POSITIVE : RowStyle.iconColor(lit), left, y + this.rowHeight() / 2F, 0F, 0.5F);
+                context.batcher.textShadow(this.elementToString(context, index, element), left + 18, textY, RowStyle.textColor(lit));
+            }
         }
     }
 }

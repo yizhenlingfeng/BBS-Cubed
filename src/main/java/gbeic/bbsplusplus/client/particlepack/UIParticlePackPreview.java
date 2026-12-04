@@ -5,6 +5,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UILabelList;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
@@ -36,6 +37,7 @@ final class UIParticlePackPreview extends UIElement
     private final Set<String> selected;
     private final Rows rows;
     private final UILabel summary;
+    private final UIIcon toggleAll;
     private final UIButton apply;
     private UIOverlayPanel overlay;
     private boolean busy;
@@ -56,7 +58,10 @@ final class UIParticlePackPreview extends UIElement
 
         UILabel location = UI.label(inline ? key("import_preview") : IKey.constant(source));
         location.tooltip(location.label);
-        location.relative(this).xy(6, 4).w(1F, -12).h(14);
+        location.relative(this).xy(6, 4).w(1F, this.importing ? -36 : -12).h(14);
+        this.toggleAll = new UIIcon(Icons.SQUARE, button -> this.toggleAllParticles());
+        this.toggleAll.relative(this).x(1F, -26).y(1).wh(20, 20);
+        this.toggleAll.setVisible(this.importing);
         this.rows = new Rows();
         this.rows.background();
         this.rows.scroll.cancelScrollEdge = inline;
@@ -65,7 +70,8 @@ final class UIParticlePackPreview extends UIElement
         this.summary.relative(this).x(6).y(1F, -48).w(1F, -12).h(18);
         this.apply = new UIButton(key(this.importing ? "install" : "save"), button -> confirm.accept(this));
         this.apply.relative(this).x(1F, -6).anchorX(1F).y(1F, -26).w(inline ? 1F : 0.65F, inline ? -12 : -9).h(20);
-        this.add(location, this.rows, this.summary, this.apply);
+        this.apply.tooltip(() -> this.apply.label.get());
+        this.add(location, this.toggleAll, this.rows, this.summary, this.apply);
         if (!inline)
         {
             UIButton cancel = new UIButton(key("cancel"), button -> this.close());
@@ -156,11 +162,34 @@ final class UIParticlePackPreview extends UIElement
         return IKey.constant(label);
     }
 
+    private void toggleAllParticles()
+    {
+        if (this.selected.size() == this.available.size())
+        {
+            this.selected.clear();
+        }
+        else
+        {
+            this.selected.addAll(this.available);
+        }
+        this.updateSummary();
+    }
+
     private void updateSummary()
     {
         this.summary.label = this.busy ? key("working") : this.importing
             ? key("import_summary").format(this.selected.size(), this.pack.particles().size(), this.pack.particles().size() - this.available.size())
             : key("export_summary").format(this.pack.particles().size(), this.pack.files().size() - this.pack.particles().size());
+        if (this.importing)
+        {
+            long textures = this.pack.particles().stream().filter(particle -> this.selected.contains(particle.key()))
+                .flatMap(particle -> particle.textures().stream()).distinct().count();
+            this.apply.label = key("install_counts").format(this.selected.size(), textures);
+            boolean allSelected = !this.available.isEmpty() && this.selected.size() == this.available.size();
+            this.toggleAll.both(allSelected ? Icons.CHECKMARK : Icons.SQUARE);
+            this.toggleAll.tooltip(key(allSelected ? "clear" : "all"));
+            this.toggleAll.setEnabled(!this.busy && !this.available.isEmpty());
+        }
         this.apply.setEnabled(!this.busy && !this.selected.isEmpty());
     }
 

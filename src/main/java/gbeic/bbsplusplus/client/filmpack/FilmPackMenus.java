@@ -145,7 +145,9 @@ public final class FilmPackMenus
                     this.remoteSnapshots = new LinkedHashMap<>();
                 }
 
-                FilmPackScan.Report report = new FilmPackScan(BBSMod.getProvider(), this.worldName).scan(this.paths, this);
+                Path generated = this.localWorld == null ? null : this.server.getSavePath(WorldSavePath.GENERATED).toAbsolutePath().normalize();
+                FilmPackScan.Report report = new FilmPackScan(BBSMod.getProvider(), this.worldName, generated)
+                    .scan(this.paths, this);
                 this.checkSources();
                 this.update(preview -> preview.show(report));
             }

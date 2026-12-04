@@ -15,11 +15,11 @@ import java.util.Set;
 
 final class FilmPackReferences
 {
-    enum Kind { FILM, MODEL, PARTICLE, ASSET, REGISTRY, INVALID }
+    enum Kind { FILM, MODEL, PARTICLE, ASSET, STRUCTURE, REGISTRY, INVALID }
 
     record Reference(Kind kind, String location, String name, String world, Link link) {}
 
-    private static final Set<String> ASSETS = Set.of("texture", "audio", "video", "structure", "font", "preview");
+    private static final Set<String> ASSETS = Set.of("texture", "audio", "video", "font", "preview");
     private static final Set<String> REGISTRIES = Set.of("item_stack", "block_state", "biome", "entity_type", "particle", "sound_event");
     private static final Set<String> STACK_FIELDS = Set.of("stack", "projectile", "item_off_hand", "head", "chest", "legs", "feet", "hotbar", "items");
 
@@ -99,11 +99,13 @@ final class FilmPackReferences
                     asset(entry.getValue(), child(path, entry.getKey()), references);
                 }
             }
-            else if (field.equals("model") && BaseType.isString(value))
+            else if ((field.equals("model") || field.equals("structure")) && BaseType.isString(value))
             {
-                if (!value.asString().isEmpty())
+                String name = value.asString();
+                if (!name.isEmpty())
                 {
-                    references.add(new Reference(Kind.MODEL, path, value.asString(), "", null));
+                    Kind kind = field.equals("model") ? Kind.MODEL : Kind.STRUCTURE;
+                    references.add(new Reference(kind, path, name, "", null));
                 }
             }
             else if (ASSETS.contains(field) && !value.isMap())

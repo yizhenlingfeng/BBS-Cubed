@@ -62,13 +62,33 @@ final class FilmPackArchive
         check.run();
         checkInterrupted();
 
-        long bytes = report.bytes() + (world == null ? 0 : world.bytes());
-        int entries = report.films().size() + report.assetFiles().size() + (world == null ? 0 : world.files().size()) + 1;
+        FilmPackManifest manifest = new FilmPackManifest(minecraftVersion, bbsVersion, report, world);
+        Map<String, FilmPackScan.WorldStructure> structures = new LinkedHashMap<>();
+        long bytes = report.bytes();
+        for (var item : report.worldStructures().entrySet())
+        {
+            var file = item.getValue();
+            if (world == null)
+            {
+                structures.put(manifest.structurePath(item.getKey()), file);
+            }
+            else
+            {
+                if (!file.path().equals(world.world().root().resolve(item.getKey()))
+                    || !Objects.equals(file.stamp(), world.files().get(item.getKey())))
+                {
+                    throw new FilmPackScan.Problem("source_changed", file.id());
+                }
+                bytes -= file.stamp().size();
+            }
+        }
+        if (world != null) bytes += world.bytes();
+        int entries = report.films().size() + report.assetFiles().size() + structures.size()
+            + (world == null ? 0 : world.files().size()) + 1;
         if (entries > MAX_ENTRIES || bytes > MAX_TOTAL_BYTES)
         {
             throw new FilmPackScan.Problem("archive_limit", films.toString());
         }
-        FilmPackManifest manifest = new FilmPackManifest(minecraftVersion, bbsVersion, report, world);
         byte[] manifestBytes = manifest.encode();
         if (manifestBytes.length > MAX_MANIFEST_BYTES || bytes + manifestBytes.length > MAX_TOTAL_BYTES)
         {
@@ -89,6 +109,10 @@ final class FilmPackArchive
             add(expected, layout, asset.getKey(), asset.getValue().stamp().size());
         }
 
+        for (var structure : structures.entrySet())
+        {
+            add(expected, layout, structure.getKey(), structure.getValue().stamp().size());
+        }
         if (world != null)
         {
             for (var file : world.files().entrySet())
@@ -99,7 +123,7 @@ final class FilmPackArchive
 
         try (Staging staging = new Staging(films.getParent()))
         {
-            writeFilms(staging.films, filmFiles, report.assetFiles(), world, manifestBytes);
+            writeFilms(staging.films, filmFiles, report.assetFiles(), structures, world, manifestBytes);
             verify(staging.films, expected, filmFiles, manifestBytes);
             Map<Path, Path> outputs = new LinkedHashMap<>();
             if (models != null)
@@ -205,7 +229,8 @@ final class FilmPackArchive
     }
 
     private static void writeFilms(Path archive, Map<String, FilmPackScan.Film> films,
-        Map<String, FilmPackScan.AssetFile> assets, FilmPackWorld.Snapshot world, byte[] manifest) throws IOException, InterruptedException
+        Map<String, FilmPackScan.AssetFile> assets, Map<String, FilmPackScan.WorldStructure> structures,
+        FilmPackWorld.Snapshot world, byte[] manifest) throws IOException, InterruptedException
     {
         try (ZipArchiveOutputStream zip = new ZipArchiveOutputStream(archive.toFile()))
         {
@@ -245,24 +270,33 @@ final class FilmPackArchive
                 zip.closeArchiveEntry();
                 checkAsset(asset);
             }
+            for (var entry : structures.entrySet())
+            {
+                var structure = entry.getValue();
+                writeFile(zip, entry.getKey(), structure.path(), structure.stamp());
+            }
             if (world != null)
             {
                 for (var file : world.files().entrySet())
                 {
-                    checkInterrupted();
-                    String name = world.prefix() + file.getKey();
-                    Path path = world.world().root().resolve(file.getKey());
-                    checkStamp(file.getValue(), path, name);
-                    openEntry(zip, name);
-                    try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS))
-                    {
-                        copy(input, zip, file.getValue().size(), name);
-                    }
-                    zip.closeArchiveEntry();
-                    checkStamp(file.getValue(), path, name);
+                    writeFile(zip, world.prefix() + file.getKey(), world.world().root().resolve(file.getKey()), file.getValue());
                 }
             }
         }
+    }
+
+    private static void writeFile(ZipArchiveOutputStream zip, String name, Path path, FilmPackScan.Stamp stamp)
+        throws IOException, InterruptedException
+    {
+        checkInterrupted();
+        checkStamp(stamp, path, name);
+        openEntry(zip, name);
+        try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS))
+        {
+            copy(input, zip, stamp.size(), name);
+        }
+        zip.closeArchiveEntry();
+        checkStamp(stamp, path, name);
     }
 
     private static void openEntry(ZipArchiveOutputStream zip, String name) throws IOException
@@ -359,6 +393,10 @@ final class FilmPackArchive
         for (var file : report.assetFiles().values())
         {
             checkAsset(file);
+        }
+        for (var structure : report.worldStructures().values())
+        {
+            checkStamp(structure.stamp(), structure.path(), structure.id());
         }
     }
 

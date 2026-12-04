@@ -30,7 +30,8 @@ record FilmPackImportManifest(String minecraftVersion, String bbsVersion, FilmPa
     static FilmPackImportManifest read(JsonObject root) throws IOException
     {
         String version = number(root, "version");
-        if (!version.equals(Integer.toString(FilmPackManifest.VERSION)))
+        boolean supportsStructures = version.equals(Integer.toString(FilmPackManifest.STRUCTURE_VERSION));
+        if (!supportsStructures && !version.equals(Integer.toString(FilmPackManifest.VERSION)))
         {
             throw new FilmPackScan.Problem("import_version", version);
         }
@@ -120,6 +121,14 @@ record FilmPackImportManifest(String minecraftVersion, String bbsVersion, FilmPa
                     }
                     add(files, path, target, entry);
                 }
+                case FilmPackManifest.STRUCTURE_TYPE ->
+                {
+                    require(supportsStructures, "entries.type");
+                    String target = FilmPackStructures.generatedPath(string(entry, "name"));
+                    String path = (binding == null ? FilmPackManifest.STRUCTURES_PATH : prefix) + target;
+                    require(path.equals(string(entry, "path")), path);
+                    add(files, path, target, entry);
+                }
                 case "model" ->
                 {
                     String key = ModelPackPaths.relative(string(entry, "modelKey"));
@@ -150,7 +159,6 @@ record FilmPackImportManifest(String minecraftVersion, String bbsVersion, FilmPa
     {
         if (!root.has("dependencies")) return Map.of();
         Map<String, Map<String, String>> links = new LinkedHashMap<>();
-        // v1 film-only archives record local clip links by location, even without a source world scope.
         for (JsonElement element : array(root.get("dependencies"), "dependencies"))
         {
             var dependency = object(element, "dependencies");

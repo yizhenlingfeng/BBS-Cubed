@@ -1,6 +1,7 @@
 package gbeic.bbsplusplus.client.title;
 
 import gbeic.bbsplusplus.client.filmpack.FilmPackImportMenus;
+import gbeic.bbsplusplus.client.filmpack.FilmPackImportMenus.ArchiveType;
 import gbeic.bbsplusplus.mixin.ModelPackFileDialogsInvoker;
 import gbeic.bbsplusplus.settings.CubedAddonState;
 import mchorse.bbs_mod.l10n.L10n;
@@ -13,7 +14,9 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
+import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
 import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.utils.colors.Colors;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.TitleScreen;
 import org.lwjgl.system.MemoryStack;
@@ -22,12 +25,17 @@ import org.lwjgl.util.tinyfd.TinyFileDialogs;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 final class TitleAssetImportMenu extends UIBaseMenu
 {
     private final ImportPanel panel = new ImportPanel();
     private final UIStringList archives;
+    private final Map<String, ArchiveType> archiveTypes = new HashMap<>();
     private final UIElement preview = new UIElement();
     private final UIButton addZip;
     private final UIButton importAll;
@@ -58,6 +66,37 @@ final class TitleAssetImportMenu extends UIBaseMenu
             {
                 return Path.of(path).getFileName().toString();
             }
+
+            @Override
+            protected int rowColor(String path)
+            {
+                ArchiveType type = TitleAssetImportMenu.this.archiveTypes.get(path);
+                return type == null ? super.rowColor(path) : type.rowColor();
+            }
+
+            @Override
+            protected void renderElementPart(UIContext context, String path, int index, int x, int y, boolean hover, boolean selected)
+            {
+                var font = context.batcher.getFont();
+                int inset = this.rowContentX(path);
+                int textX = x + inset;
+                int textY = y + (this.scroll.scrollItemSize - font.getHeight()) / 2;
+                int width = Math.max(0, this.area.w - inset - 8);
+                ArchiveType archiveType = TitleAssetImportMenu.this.archiveTypes.get(path);
+                String type = archiveType == null ? "" : archiveType.label().get();
+                int gap = 6;
+                int typeWidth = type.isEmpty() ? 0 : font.getWidth(type) + gap;
+                int nameWidth = Math.max(0, width - typeWidth);
+                String name = this.elementToString(context, index, path);
+                if (font.getWidth(name) > nameWidth) name = font.limitToWidth(name, nameWidth);
+
+                context.batcher.textShadow(name, textX, textY, RowStyle.textColor(hover || selected));
+                if (!type.isEmpty())
+                {
+                    int typeX = name.isEmpty() ? textX : textX + font.getWidth(name) + gap;
+                    context.batcher.textShadow(type, typeX, textY, Colors.LIGHTER_GRAY);
+                }
+            }
         };
         this.archives.scroll.cancelScrollEdge = true;
         this.archives.background();
@@ -85,13 +124,29 @@ final class TitleAssetImportMenu extends UIBaseMenu
     {
         if (!this.active() || this.busy) return;
         String selected = this.archives.getCurrentFirst();
-        for (String path : paths)
+        List<Path> added = new ArrayList<>();
+        for (String file : paths)
         {
-            this.addArchive(Path.of(path));
+            Path path = Path.of(file).toAbsolutePath().normalize();
+            String entry = path.toString();
+            if (zip(path) && Files.isRegularFile(path) && !this.archives.getList().contains(entry))
+            {
+                this.archives.add(entry);
+                added.add(path);
+            }
         }
         if (selected != null) this.archives.setCurrent(selected);
         else if (!this.archives.getList().isEmpty()) this.archives.setIndex(0);
+        if (!added.isEmpty()) this.importAll.setEnabled(true);
         this.previewSelected();
+
+        for (Path path : added)
+        {
+            FilmPackImportMenus.identifyArchive(path, type ->
+            {
+                if (this.active()) this.archiveTypes.put(path.toString(), type);
+            });
+        }
     }
 
     private void pickArchives()
@@ -109,17 +164,6 @@ final class TitleAssetImportMenu extends UIBaseMenu
                 return TinyFileDialogs.tinyfd_openFileDialog(title, start + File.separator, patterns, filter, true);
             }
         }, files -> this.acceptPaths(files.getPath().split("\\|")));
-    }
-
-    private void addArchive(Path file)
-    {
-        Path path = file.toAbsolutePath().normalize();
-        String entry = path.toString();
-        if (zip(path) && Files.isRegularFile(path) && !this.archives.getList().contains(entry))
-        {
-            this.archives.add(entry);
-            this.importAll.setEnabled(true);
-        }
     }
 
     private static boolean zip(Path path)
